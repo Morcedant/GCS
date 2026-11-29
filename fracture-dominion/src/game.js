@@ -1635,22 +1635,28 @@ export function updateVision(s, F) {
 
 // ---- the end of a turn ----
 /** aiTurn(state, faction) gives each computer faction's orders (ai.js); the player has given theirs. */
+/** A hook the page sets to hear which stage of the turn is running (so a turn that never finishes can be traced). */
+let stepHook = null;
+export const onTurnStep = (fn) => { stepHook = fn; };
+const step = (name) => { if (stepHook) stepHook(name); };
 export function endTurn(s, aiTurn) {
   if (s.winner) return;
   if (!s.fields) placeFields(s);   // a game from before space mining
   if (!s.sitesPlaced) placeSites(s);   // ... or before key sites
   if (!s.officersGone) { s.officersGone = true; for (const F of s.factions) { delete F.officers; delete F.officersGot; } for (const f of Object.values(s.fleets)) delete f.officers; }   // officers were taken out of the game
-  for (const F of s.factions) if (F.ai && F.alive && aiTurn) aiTurn(s, F);
+  for (const F of s.factions) if (F.ai && F.alive && aiTurn) { step(`${F.name}'s orders`); aiTurn(s, F); }
+  step("standing orders");
   // The standing order: idle fleets with out-of-date ships go to the nearest drydock (not ones told to hold).
   for (const F of s.factions) if (!F.ai && F.alive && F.autoRefit) for (const f of fleetsOf(s, F.id)) if (!f.path.length && !f.sentry && needsRefit(s, f)) sendToDrydock(s, f.id);
-  exploreTurn(s);
-  moveFleets(s);
+  step("scouts exploring"); exploreTurn(s);
+  step("moving fleets"); moveFleets(s);
   joinMustered(s);
-  battles(s);
+  step("battles"); battles(s);
   withdrawals(s);
-  repairsTurn(s);
-  for (const F of s.factions) if (F.alive) economy(s, F);
-  miningTurn(s);
+  step("repairs"); repairsTurn(s);
+  for (const F of s.factions) if (F.alive) { step(`${F.name}'s economy`); economy(s, F); }
+  step("mining"); miningTurn(s);
+  step("the rest of the turn");
   sitesTurn(s);
   checkEngine(s);
   checkCharge(s);

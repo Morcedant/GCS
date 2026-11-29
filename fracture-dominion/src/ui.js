@@ -1,7 +1,7 @@
 // The browser game: the hex map on a canvas, the side panel, the turn bar and the dialogs.
 import { key, parse, toPixel, fromPixel, distance, within } from "./hex.js";
 import { HOME, ADMIRAL_POWERS, SITES, MINING, COUNTER, ROLES, DETECT, countersOf, counteredBy, SECTORS, COLLAPSE, INFLUENCE, SUPPLY, YARDS, FACTIONS, WORLDS, BUILDINGS, SHIPS, TECHS, RULES, PROTOTYPES, FOCUS, STANCES, SHIP_SHAPES, shipShape, shipLabel, FLEET_STYLES, PERSONALITIES, ADMIRAL_TRAITS, ADMIRAL_STEPS, TRADE, SIEGE, BATTERY, MARKET, FUEL, OUTPOST_BUY, ADVANCES, SCIENCE, WILDS, ENGINE, RELICS, WILD_LEVELS, AI_OPTIONS, AI_PRESETS, DEPOT_RAID, TRADERS, OUTPOST_TRADE, CRISIS } from "./data.js";
-import { canExplore, setExplore, minableFields, miningNow, engineCharge, wardensStand, territoryOf, territoryAt, powerOf, powerOn, powerWait, useAdmiralPower, siteSystems, sitesFor, seesFleet, cloaked, miningYields, miningIncome, fieldAt, newGame, endTurn, difficultyLabel, sendAllTo, undoSendAll, gunsMax, gunsUp, missingFit, canFoundStation, foundStation, refitPlace, needsDrydock, needsRefit, sendToDrydock, sendAllToDrydock, outpostSales, outpostOptions, buildAtOutpost, canRaidDepot, raidDepot, relicsOf, relicOwner, relicHeld, useRelic, shardTargets, engineHeld, engineActive, gateTargets, engineGate, advanceItem, advLevel, pacts, anomalyValue, availableAdvances, faction, player, coloniesOf, fleetsOf, fleetsAt, shipStats, fleetSpeed, armed, atWar, canSettle, maxPop, yields, totals,
+import { onTurnStep, canExplore, setExplore, minableFields, miningNow, engineCharge, wardensStand, territoryOf, territoryAt, powerOf, powerOn, powerWait, useAdmiralPower, siteSystems, sitesFor, seesFleet, cloaked, miningYields, miningIncome, fieldAt, newGame, endTurn, difficultyLabel, sendAllTo, undoSendAll, gunsMax, gunsUp, missingFit, canFoundStation, foundStation, refitPlace, needsDrydock, needsRefit, sendToDrydock, sendAllToDrydock, outpostSales, outpostOptions, buildAtOutpost, canRaidDepot, raidDepot, relicsOf, relicOwner, relicHeld, useRelic, shardTargets, engineHeld, engineActive, gateTargets, engineGate, advanceItem, advLevel, pacts, anomalyValue, availableAdvances, faction, player, coloniesOf, fleetsOf, fleetsAt, shipStats, fleetSpeed, armed, atWar, canSettle, maxPop, yields, totals,
   buildOptions, enqueue, dequeue, rush, rushCost, availableTechs, setResearch, setDestination, findPath, splitFleet, settle, invade, invasionOdds, barrage, barrageTargets, setMuster, musterFor, MUSTER_KINDS, fuelMax, fuelOf, turnStops, damagedShips, repairPlace, sendForRepairs, giftRegard, giveGift, amendsCost, makeAmends, acceptHint, proposeSweetened, exactTribute, denounce, joinWarPrice, askJoinWar, engaged, setWithdraw, detachShips, canCrossSealed, beaconSites, buildBeacon, usesReserve, fuelStock, fuelCap, fuelIncome, burnCost, setBurn, buildDepot, inSupplyAt, cargoOf, tankerPoints, tradeLinks, tradeIncome, tradeExotics, marketPrice, sellPrice, garrisonFactor, besieged,
   declareWar, propose, score, militaryPower, has, mergeFleets, DISCOVERY, focusOf, focusUsed, setFocus, inSupply, supplyRange, setStance, keepRuling, retire, unretire, proto, admTitle, admRank, admiralsOf, admiralCap, assignAdmiral, relieveAdmiral, allied } from "./game.js";
 import { aiTurn } from "./ai.js";
@@ -54,7 +54,19 @@ function playIntro() {
     onDone: () => { music.intro = false; if (music.hold) { music.hold = false; music.audio = null; music.themeDone = true; } musicUpdate(); },   // the theme plays on to its end
   });
 }
+/** On load: a turn that started and never finished (the page froze, or was closed mid-turn) is noted in the error log, so
+ * a bug report says where it stopped, and the player is told. */
+function checkUnfinishedTurn() {
+  let t = null; try { t = JSON.parse(localStorage.getItem("dominion.turnTrace")); localStorage.removeItem("dominion.turnTrace"); } catch {}
+  if (!t || !t.step) return;
+  logError(`End turn didn't finish (turn ${t.turn}): it was busy with ${t.step}`, new Error("turn did not finish"));
+  setTimeout(() => {
+    modal(`<h1>Last time, End turn didn't finish</h1><p>On turn ${t.turn} the turn stopped partway, while it was busy with <b>${esc(t.step)}</b>. Your game is as it was before you pressed End turn: nothing is lost.</p><p>Please download a bug report now and send it in: it has your save with the orders you'd given, and where the turn stopped, so it can be played back and fixed.</p><div class="btn-row"><button class="btn primary" id="ut-dl">Download a bug report</button><button class="btn" id="ut-close">Back to the game</button></div>`);
+    $("ut-dl").onclick = () => downloadBugReport(`End turn didn't finish on turn ${t.turn}: ${t.step}`); $("ut-close").onclick = closeModal;
+  }, 1200);
+}
 function boot() {
+  checkUnfinishedTurn();
   bindMap();
   bindChrome();
   debugHook();
@@ -1355,20 +1367,24 @@ function doEndTurn() {
   const before = { cols: coloniesOf(S, me.id).length, log: S.log.length };
   $("end-turn").disabled = true; $("end-turn").textContent = "Thinking…";
   const snapshot = JSON.stringify(S);   // if the turn fails partway, the game goes back to this
+  // A trace of the turn, kept in the browser as it runs: if the page freezes, the next load says where it stopped.
+  const trace = (st) => { try { localStorage.setItem("dominion.turnTrace", JSON.stringify({ turn: S.turn, step: st, at: Date.now() })); } catch {} };
+  onTurnStep((st) => trace(`moving, fighting and the computer players' turns: ${st}`));
   setTimeout(() => {
     let step = "starting the turn";
     try {
       S.offers = S.offers.filter((o) => S.turn - o.turn < 3);
       step = "moving, fighting and the computer players' turns"; endTurn(S, aiTurn);
-      step = "directives"; if (!S.winner) directivesTurn(S);
-      step = "the Wardens"; if (!S.winner) crisisTurn(S);
-      step = "pirates and creatures"; if (!S.winner) wildsTurn(S);
-      step = "traders"; if (!S.winner) tradersTurn(S);
-      step = "new sectors"; if (!S.winner) sectorsTurn(S);
-      step = "corridors"; if (!S.winner) corridorsTurn(S);
-      step = "galactic events"; if (!S.winner) eventsTurn(S);
-      step = "envoys"; if (!S.winner) envoysTurn(S);
+      step = "directives"; trace(step); if (!S.winner) directivesTurn(S);
+      step = "the Wardens"; trace(step); if (!S.winner) crisisTurn(S);
+      step = "pirates and creatures"; trace(step); if (!S.winner) wildsTurn(S);
+      step = "traders"; trace(step); if (!S.winner) tradersTurn(S);
+      step = "new sectors"; trace(step); if (!S.winner) sectorsTurn(S);
+      step = "corridors"; trace(step); if (!S.winner) corridorsTurn(S);
+      step = "galactic events"; trace(step); if (!S.winner) eventsTurn(S);
+      step = "envoys"; trace(step); if (!S.winner) envoysTurn(S);
     } catch (e) {
+      try { localStorage.removeItem("dominion.turnTrace"); } catch {}
       const err = logError(`end turn: ${step}`, e);
       S = JSON.parse(snapshot);   // back to before End turn: nothing half-done
       $("end-turn").textContent = "End turn"; $("end-turn").disabled = false;
@@ -1381,6 +1397,7 @@ function doEndTurn() {
       return;
     }
     $("end-turn").textContent = "End turn";
+    try { localStorage.removeItem("dominion.turnTrace"); } catch {}   // it finished
     save(); musicUpdate();
     // News: what happened to you this turn.
     const news = S.log.slice(before.log).filter((l) => l.fid === me.id || l.kind === "victory" || l.sector || (l.kind === "war" && (l.text.includes(me.name))) || ((l.kind === "diplo" || l.kind === "contact") && l.text.includes(me.name))).filter((l) => !l.text.startsWith("Charted ") && l.kind !== "turn");
