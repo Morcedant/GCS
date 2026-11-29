@@ -1162,7 +1162,7 @@ function diplomacyHTML() {
   const offers = S.offers.filter((o) => o.to === me.id);
   for (const o of offers) {
     const F = faction(S, o.from);
-    h += `<div class="offer"><p><b style="color:${F.color}">${esc(F.name)}</b> ${o.what === "peace" ? "offers peace." : o.what === "patrol" ? "proposes a pirate patrol pact: your warships guard each other's worlds from raiders, and you share pirate bounties." : "proposes a trade treaty: +3 credits a turn each."}</p><div class="btn-row"><button class="btn primary" data-offer="${S.offers.indexOf(o)}:yes">Accept</button><button class="btn" data-offer="${S.offers.indexOf(o)}:no">Decline</button></div></div>`;
+    h += `<div class="offer">${tokenOf(F.id, F.color, 40)}<p><b style="color:${F.color}">${esc(F.name)}</b> ${o.what === "peace" ? "offers peace." : o.what === "patrol" ? "proposes a pirate patrol pact: your warships guard each other's worlds from raiders, and you share pirate bounties." : "proposes a trade treaty: +3 credits a turn each."}</p><div class="btn-row"><button class="btn primary" data-offer="${S.offers.indexOf(o)}:yes">Accept</button><button class="btn" data-offer="${S.offers.indexOf(o)}:no">Decline</button></div></div>`;
   }
   const met = S.factions.filter((F) => F.id !== me.id && me.met[F.id]);
   if (!met.length) h += `<p class="muted">You haven't met anyone yet. Send out scouts.</p>`;
@@ -1433,16 +1433,19 @@ function showGalEvent() {
 }
 
 // ---------- envoys: the rivals' messages ----------
+/** A people's hex token (with its painted portrait, when one's been uploaded), or nothing for those without one
+ * (pirates, traders, the Wardens). */
+const tokenOf = (fid, color, size) => (FACTIONS.some((f) => f.id === fid) ? `<span class="envoy-tok">${peopleArt(fid, color, size)}</span>` : "");
 function showEnvoy() {
   const m = currentEnvoy(S); if (!m) return;
   const head = { ransom: "A ransom", tribute: "A demand for tribute", trader: "A merchant's offer", hello: "First contact", demand: "A demand", warn: "A warning", alliance: "An offer of alliance", joint: "A call to war", gift: "A gift", war: "A declaration of war", callToArms: "A call to arms" }[m.kind];
   modal(`<p class="small muted envoy-kicker"><span class="dot" style="background:${m.color}"></span>${esc(head)} · from ${esc(m.name)} · they are ${esc(m.attitude)}</p>
-    <h1>${esc(m.leader[0].toUpperCase() + m.leader.slice(1))}</h1><p class="small muted" style="margin-top:-6px">${esc(m.title)}</p>
+    <div class="envoy-head">${tokenOf(m.from, m.color, 88)}<div><h1>${esc(m.leader[0].toUpperCase() + m.leader.slice(1))}</h1><p class="small muted" style="margin-top:-6px">${esc(m.title)}</p></div></div>
     <blockquote class="envoy">${esc(m.text)}</blockquote>
     <div class="ev-opts">${m.options.map((o) => `<button class="ev-opt" data-env="${o.id}"><b>${esc(o.label)}</b><small>${esc(o.does)}</small></button>`).join("")}</div>`);
   document.querySelectorAll("[data-env]").forEach((b) => b.onclick = () => {
     const r = answerEnvoy(S, b.dataset.env); save();
-    modal(`<h1>${esc(r.name)}</h1><p class="small muted">Your answer: ${esc(r.choice)}</p><p>${esc(r.text)}</p><div class="btn-row"><button class="btn primary" id="env-ok">Continue</button></div>`);
+    modal(`<div class="envoy-head">${tokenOf(m.from, m.color, 56)}<div><h1>${esc(r.name)}</h1><p class="small muted">Your answer: ${esc(r.choice)}</p></div></div><p>${esc(r.text)}</p><div class="btn-row"><button class="btn primary" id="env-ok">Continue</button></div>`);
     $("env-ok").onclick = () => { closeModal(); renderAll(); showNextMission(); };
   });
 }

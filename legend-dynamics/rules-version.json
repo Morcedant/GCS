@@ -6,6 +6,15 @@
     {
       "date": "2026-11-29",
       "kind": "site",
+      "title": "Dominion: rival powers' messages show their people",
+      "items": [
+        "Every message from a rival power (first contact, demands, warnings, offers of alliance, declarations of war and the rest) now shows that people's hex token beside their leader's name, with the painted portrait from the music server where one has been uploaded. Your answer's reply shows it too.",
+        "Offers waiting on the Diplomacy tab (peace, trade, patrol pacts) show the token of the power making them."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "kind": "site",
       "title": "Dominion: mining ships find their own fields",
       "items": [
         "A mining ship that isn't mining lists the nearest fields it can work on its panel, nearest first: what it would mine, how many turns away, and what's left. Tap one to send it there.",
