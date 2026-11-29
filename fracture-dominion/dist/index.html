@@ -250,7 +250,7 @@ kbd { font: 600 11px var(--body); background: var(--panel-2); border: 1px solid 
 <script>
 (() => {
 "use strict";
-const BUILD = "2026-11-29 13:44 UTC";
+const BUILD = "2026-11-29 13:51 UTC";
 // ---- hex.js ----
 // Hex grid helpers (axial coordinates, pointy-top) and a seeded random generator.
 // Every hex is "q,r"; the map is a hexagon of a given radius around 0,0.
@@ -6315,7 +6315,7 @@ function renderBar() {
   $("bar-stats").innerHTML = [
     `<span title="Credits: income minus upkeep each turn"><b>Credits<\/b> ${fmt(me.credits)} <i class="${t.net < 0 ? "neg" : ""}">${signed(t.net)}<\/i><\/span>`,
     `<span title="Industry from all your worlds"><b>Industry<\/b> ${fmt(t.ind)}<\/span>`,
-    `<span title="Research each turn"><b>Science<\/b> ${fmt(t.sci)}${tech ? ` → ${esc(tech.name)} ${Math.floor((R.progress / tech.cost) * 100)}%` : ` <i class="neg">pick research<\/i>`}<\/span>`,
+    `<span title="Research each turn"><b>Science<\/b> ${fmt(t.sci)}${tech ? ` → ${esc(tech.name)} ${Math.floor((R.progress / tech.cost) * 100)}%` : availableTechs(S, me.id).length || availableAdvances(S, me.id).length ? ` <i class="neg">pick research<\/i>` : ` <i>all researched<\/i>`}<\/span>`,
     `<span title="Exotics: for cruisers, dreadnoughts and great works"><b>Exotics<\/b> ${me.exotics} <i>${signed(Math.round((t.exo + miningIncome(S, me.id).exotics) * 10) / 10)}<\/i><\/span>`,
     usesReserve(me.id) ? `<span title="Fuel reserve: made by your colonies and (most) by fuel depots and stations, which also raise how much you can store. Fleets moving in supply, refuelling, filling tankers and burning hard draw on it; short of it, your fleets move slower and can't refuel."><b>Fuel<\/b> <span class="${fuelStock(S, me.id) < 10 ? "neg" : ""}">${fmt(fuelStock(S, me.id))}<\/span><small>/${fuelCap(S, me.id)}<\/small> <i>${signed(fuelIncome(S, me.id))}<\/i><\/span>` : "",
   ].join("");
@@ -6888,6 +6888,9 @@ function researchHTML() {
   const me = player(S), R = me.research, cur = researchItem(S, me.id), t = totals(S, me.id);
   let h = `<h2>Research<\/h2><p class="small muted">What improves ships is built into new ships at once. Ships already in service get it when they end a turn at a Drydock; a Shipyard fits the early systems (Deep sensors, Fold drives, Deflector shields).<\/p>`;
   h += cur ? `<p><b>${esc(cur.name)}<\/b>: ${Math.floor(R.progress)} / ${cur.cost}${t.sci ? ` · ${Math.ceil((cur.cost - R.progress) / t.sci)} turns` : ""}<\/p>${bar(R.progress, cur.cost)}` : `<p class="bad">Choose what to research next.${R.progress ? ` ${Math.floor(R.progress)} points are waiting.` : ""}<\/p>`;
+  // Every technology done: the advances (all that's left) first.
+  const techsLeft = availableTechs(S, me.id).length > 0 || TECHS.some((x) => !x.only && !R.done.includes(x.id));
+  let techsHTML = ""; { const h0 = h; h = "";
   for (const field of ["Physics", "Industry", "Society"]) {
     h += `<h3>${field}<\/h3><div class="techs">` + TECHS.filter((x) => x.field === field && !x.only).map((x) => {
       const done = R.done.includes(x.id), can = availableTechs(S, me.id).some((a) => a.id === x.id);
@@ -6902,12 +6905,16 @@ function researchHTML() {
     const note = done ? (mine ? "" : " Captured.") : mine ? (can ? ` Then build its ${hub.name} (keep it safe: whoever takes that world learns it).` : ` Needs ${x.needs.map((n) => TECHS.find((y) => y.id === n).name).join(", ")}.`) : ` Capture a world with a ${hub.name} to learn it.${seen.length ? ` Known at ${seen.join(", ")}.` : ""}`;
     return `<button class="tech ${done ? "done" : can ? "can" : "locked"} ${R.current === x.id ? "cur" : ""}" ${can ? `data-tech="${x.id}"` : "disabled"} style="border-left:4px solid ${F ? F.color : "var(--line)"}"><b>${esc(x.name)}<\/b><span>${done ? "Done" : mine ? x.cost : esc(F ? F.people : "")}<\/span><small>${esc(x.text.replace(/ Unique to this people.*$/, ""))}${esc(note)}<\/small><\/button>`;
   }).join("") + `<\/div>`;
+  techsHTML = h; h = h0; }
+  let advHTML = ""; { const h0 = h; h = "";
   // Advances: repeatable research, a level at a time.
   const advs = ADVANCES.map((a) => ({ a, it: advanceItem(S, me.id, a.id), lv: advLevel(S, me.id, a.id), open: has(S, me.id, a.needs) }));
   h += `<h3>Advances<\/h3><p class="small muted">Research them again and again: each level adds to the last, and costs a little more.<\/p><div class="techs">` + advs.map(({ a, it, lv, open }) => {
     const maxed = lv >= a.max, can = open && !maxed;
     return `<button class="tech ${maxed ? "done" : can ? "can" : "locked"} ${R.current === it.id ? "cur" : ""}" ${can ? `data-tech="${it.id}"` : "disabled"}><b>${esc(maxed ? a.name : it.name)}<\/b><span>${maxed ? `Level ${lv} (max)` : `${it.cost}${lv ? ` · has ${lv}/${a.max}` : ""}`}<\/span><small>${esc(a.text)}${!open ? ` Needs ${esc(TECHS.find((y) => y.id === a.needs).name)}.` : ""}<\/small><\/button>`;
   }).join("") + `<\/div>`;
+  advHTML = h; h = h0; }
+  h += techsLeft ? techsHTML + advHTML : `<p class="small good">Every technology is done. What's left are the advances: research them level by level.<\/p>` + advHTML + techsHTML;
   const pc = pacts(S, me.id), an = Object.values(S.systems).filter((x) => x.anomaly && me.explored[x.at]).length;
   h += `<h3>Other sources<\/h3><ul class="small"><li><b>Research pacts:<\/b> each trade treaty (up to ${SCIENCE.pactMax}) adds ${Math.round(SCIENCE.pactBonus * 100)}% to your science. You have ${pc}.<\/li>
     <li><b>Anomalies<\/b> (✦ on the map): a scout that ends its turn at one surveys it for about ${anomalyValue(S)} research; a Deep-space observatory studies one within ${SCIENCE.observatoryRange} hexes every ${SCIENCE.observatoryEvery} turns. ${an} known.<\/li>
@@ -7129,7 +7136,10 @@ function nextIdle() {
 function doEndTurn() {
   if (!S || S.winner) return;
   const me = player(S);
-  if (!me.research.current && (availableTechs(S, me.id).length || availableAdvances(S, me.id).length)) { tab = "research"; renderTabs(); renderPanel(); toast("Choose what to research first.", true); return; }
+  // Nothing chosen: with technologies left, you choose; with only advances left, the cheapest goes on by itself (and
+  // with nothing left at all, the turn simply ends).
+  if (!me.research.current && availableTechs(S, me.id).length) { tab = "research"; renderTabs(); renderPanel(); toast("Choose what to research first.", true); return; }
+  if (!me.research.current) { const a = availableAdvances(S, me.id).sort((x, y) => x.cost - y.cost)[0]; if (a && setResearch(S, me.id, a.id).ok) toast(`Every technology is done: researching ${a.name} now (an advance). Change it on the Research tab.`); }
   const before = { cols: coloniesOf(S, me.id).length, log: S.log.length };
   $("end-turn").disabled = true; $("end-turn").textContent = "Thinking…";
   const snapshot = JSON.stringify(S);   // if the turn fails partway, the game goes back to this

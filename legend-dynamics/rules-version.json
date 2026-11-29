@@ -6,6 +6,15 @@
     {
       "date": "2026-11-29",
       "kind": "site",
+      "title": "Dominion: no more being stuck on research at the end of the tree",
+      "items": [
+        "Once every technology is done, End turn no longer stops you to choose research: if advances are left, it carries on with the cheapest one (and says which); with nothing left at all, the turn just ends.",
+        "The Research tab then shows the advances first, at the top, instead of below every finished technology; the top bar says \"all researched\" when there's nothing left."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "kind": "site",
       "title": "Dominion: scouts that explore on their own, and offers that pop up",
       "items": [
         "Scouts have an Explore on its own order: each time one arrives it picks the nearest uncharted space (or a known anomaly, to survey it), keeps clear of enemy warships, and comes home to refuel when its tank runs low. Its panel says where it's heading; any order of yours ends it. Exploring scouts don't count as idle.",
