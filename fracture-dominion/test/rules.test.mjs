@@ -1824,3 +1824,16 @@ test("retiring can be taken back: the game goes on as it was", async () => {
   const t = s.turn; endTurn(s); assert.equal(s.turn, t + 1, "turns go on");
   assert.ok(unretire(s).error, "only a retirement can be taken back");
 });
+
+test("a galaxy that grows past every name still gets new systems (the namer can't loop for ever)", async () => {
+  const { expandGalaxy } = await import("../src/game.js");
+  const { STAR_NAMES } = await import("../src/data.js");
+  const s = newGame({ seed: 4, size: "small", player: "concord", rivals: 1 });
+  // Every star name and every two-syllable name taken already (as on a vast map that's grown once).
+  const a = ["Ul", "Var", "Thes", "Ory", "Kae", "Mor", "Ix", "Sel", "Dra", "Ny", "Qor", "Ves"], b = ["dren", "os", "ith", "ara", "on", "ex", "uun", "ia", "el", "ok"];
+  let i = 0; for (const n of [...STAR_NAMES, ...a.flatMap((x) => b.map((y) => x + y))]) s.systems["zz" + i++] = { id: "zz" + i, name: n, deep: true };
+  const t = Date.now(), made = expandGalaxy(s, null, { rings: 3 });
+  assert.ok(Date.now() - t < 5000, "it finishes");
+  assert.ok(made.length > 0, "with new systems");
+  const names = made.map((x) => x.name); assert.equal(new Set(names).size, names.length, "each with its own name");
+});

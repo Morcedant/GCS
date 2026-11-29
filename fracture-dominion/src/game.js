@@ -1956,7 +1956,15 @@ export function expandGalaxy(s, reader, P = {}) {
   const density = old.length / (3 * R0 * (R0 + 1) + 1), want = Math.round(density * fresh.length * (P.density || 1));
   const used = new Set(Object.values(s.systems).map((x) => x.name)), names = STAR_NAMES.filter((n) => !used.has(n));
   const syl = [["Ul", "Var", "Thes", "Ory", "Kae", "Mor", "Ix", "Sel", "Dra", "Ny", "Qor", "Ves"], ["dren", "os", "ith", "ara", "on", "ex", "uun", "ia", "el", "ok"]];
-  const nameOf = () => { if (names.length) return names.splice(R.int(names.length), 1)[0]; let n; do n = syl[0][R.int(12)] + syl[1][R.int(10)]; while (used.has(n)); used.add(n); return n; };
+  // A name for a new system: a star name while any are left; then two syllables, then three; and (only 120 two-syllable
+  // names exist, so a big galaxy that grows twice can run out) a numbered one at the last. It never loops for ever: the
+  // old picker kept drawing two-syllable names until it found an unused one, and froze the turn once they were all used.
+  const nameOf = () => {
+    if (names.length) return names.splice(R.int(names.length), 1)[0];
+    for (let i = 0; i < 400; i++) { const n = syl[0][R.int(12)] + syl[1][R.int(10)] + (i >= 150 ? syl[1][R.int(10)] : ""); if (!used.has(n)) { used.add(n); return n; } }
+    const base = syl[0][R.int(12)] + syl[1][R.int(10)], nums = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+    for (let k = 0; ; k++) { const n = `${base} ${nums[k] || k + 2}`; if (!used.has(n)) { used.add(n); return n; } }
+  };
   const odds = (k) => (P[k] ?? REACH[k]);
   let made = [], tries = 0, next = Object.keys(s.systems).length;
   while (made.length < want && tries++ < 5000) {
