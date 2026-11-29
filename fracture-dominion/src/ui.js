@@ -1,7 +1,7 @@
 // The browser game: the hex map on a canvas, the side panel, the turn bar and the dialogs.
 import { key, parse, toPixel, fromPixel, distance, within } from "./hex.js";
 import { HOME, ADMIRAL_POWERS, SITES, MINING, COUNTER, ROLES, DETECT, countersOf, counteredBy, SECTORS, COLLAPSE, INFLUENCE, SUPPLY, YARDS, FACTIONS, WORLDS, BUILDINGS, SHIPS, TECHS, RULES, PROTOTYPES, FOCUS, STANCES, SHIP_SHAPES, shipShape, shipLabel, FLEET_STYLES, PERSONALITIES, ADMIRAL_TRAITS, ADMIRAL_STEPS, TRADE, SIEGE, BATTERY, MARKET, FUEL, OUTPOST_BUY, ADVANCES, SCIENCE, WILDS, ENGINE, RELICS, WILD_LEVELS, AI_OPTIONS, AI_PRESETS, DEPOT_RAID, TRADERS, OUTPOST_TRADE, CRISIS } from "./data.js";
-import { minableFields, miningNow, engineCharge, wardensStand, territoryOf, territoryAt, powerOf, powerOn, powerWait, useAdmiralPower, siteSystems, sitesFor, seesFleet, cloaked, miningYields, miningIncome, fieldAt, newGame, endTurn, difficultyLabel, sendAllTo, undoSendAll, gunsMax, gunsUp, missingFit, canFoundStation, foundStation, refitPlace, needsDrydock, needsRefit, sendToDrydock, sendAllToDrydock, outpostSales, outpostOptions, buildAtOutpost, canRaidDepot, raidDepot, relicsOf, relicOwner, relicHeld, useRelic, shardTargets, engineHeld, engineActive, gateTargets, engineGate, advanceItem, advLevel, pacts, anomalyValue, availableAdvances, faction, player, coloniesOf, fleetsOf, fleetsAt, shipStats, fleetSpeed, armed, atWar, canSettle, maxPop, yields, totals,
+import { canExplore, setExplore, minableFields, miningNow, engineCharge, wardensStand, territoryOf, territoryAt, powerOf, powerOn, powerWait, useAdmiralPower, siteSystems, sitesFor, seesFleet, cloaked, miningYields, miningIncome, fieldAt, newGame, endTurn, difficultyLabel, sendAllTo, undoSendAll, gunsMax, gunsUp, missingFit, canFoundStation, foundStation, refitPlace, needsDrydock, needsRefit, sendToDrydock, sendAllToDrydock, outpostSales, outpostOptions, buildAtOutpost, canRaidDepot, raidDepot, relicsOf, relicOwner, relicHeld, useRelic, shardTargets, engineHeld, engineActive, gateTargets, engineGate, advanceItem, advLevel, pacts, anomalyValue, availableAdvances, faction, player, coloniesOf, fleetsOf, fleetsAt, shipStats, fleetSpeed, armed, atWar, canSettle, maxPop, yields, totals,
   buildOptions, enqueue, dequeue, rush, rushCost, availableTechs, setResearch, setDestination, findPath, splitFleet, settle, invade, invasionOdds, barrage, barrageTargets, setMuster, musterFor, MUSTER_KINDS, fuelMax, fuelOf, turnStops, damagedShips, repairPlace, sendForRepairs, giftRegard, giveGift, amendsCost, makeAmends, acceptHint, proposeSweetened, exactTribute, denounce, joinWarPrice, askJoinWar, engaged, setWithdraw, detachShips, canCrossSealed, beaconSites, buildBeacon, usesReserve, fuelStock, fuelCap, fuelIncome, burnCost, setBurn, buildDepot, inSupplyAt, cargoOf, tankerPoints, tradeLinks, tradeIncome, tradeExotics, marketPrice, sellPrice, garrisonFactor, besieged,
   declareWar, propose, score, militaryPower, has, mergeFleets, DISCOVERY, focusOf, focusUsed, setFocus, inSupply, supplyRange, setStance, keepRuling, retire, proto, admTitle, admRank, admiralsOf, admiralCap, assignAdmiral, relieveAdmiral, allied } from "./game.js";
 import { aiTurn } from "./ai.js";
@@ -155,6 +155,7 @@ function orderMove(hex) {
   if (!sel || sel.kind !== "fleet") return;
   const f = S.fleets[sel.id];
   if (!f || f.owner !== player(S).id) return;
+  f.explore = false;   // a move of your own ends the standing order to explore
   const r = setDestination(S, f.id, hex);
   moveMode = false;
   if (!r.error && f.ships.some((x) => x.type === "scout") && S.tutorial) S.tutorial.scouted = true;
@@ -720,6 +721,12 @@ function fleetHTML() {
   }
   if (mine && f.withdraw) h += `<p class="small bad"><b>Withdrawing.</b> At the end of the turn it fights the first exchange (defensively), then breaks off and pulls back toward your nearest world.</p><div class="btn-row"><button class="btn small" data-withdraw="off">Stay and fight</button></div>`;
   else if (eng) h += `<p class="small bad"><b>Engaged.</b> Enemy warships${S.sysAt[f.at] && S.systems[S.sysAt[f.at]].colony && atWar(S, me.id, S.systems[S.sysAt[f.at]].colony.owner) ? " or guns" : ""} share this hex: the battle goes on each turn, and the fleet can't simply sail away.</p><div class="btn-row"><button class="btn" data-withdraw title="It fights the first exchange of the next battle defensively, then breaks off and pulls back toward your nearest world. The enemy gets no more shots at it.">Withdraw</button></div>`;
+  // Scouts: a standing order to explore on their own.
+  if (canExplore(f)) {
+    const goal = { chart: "uncharted space", anomaly: "an anomaly to survey", refuel: "home to refuel" }[f.exploreGoal] || "the unknown";
+    h += f.explore ? `<p class="small good"><b>Exploring on its own:</b> heading for ${goal}${f.path.length ? ` (${turnStops(S, f).length} turn${turnStops(S, f).length === 1 ? "" : "s"})` : ""}. It picks a new goal each time it gets there.</p><div class="btn-row"><button class="btn small" data-explore="off">Stop exploring</button></div>`
+      : `<div class="btn-row"><button class="btn small primary" data-explore="on">Explore on its own</button></div><p class="small muted" style="margin-top:-2px">It charts the nearest unknown space, surveys anomalies it knows of, steers clear of enemy warships, and comes home to refuel. Any order you give it ends this.</p>`;
+  }
   h += `<div class="btn-row"><button class="btn primary" data-move>${moveMode ? "Click a hex…" : "Move"}</button>${f.path.length ? `<button class="btn" data-stop>Stop</button>` : `<button class="btn" data-sentry>${f.sentry ? "Wake" : "Hold here"}</button>`}</div>`;
   if (!sys && mine && f.ships.some((x) => x.type === "outpost") && S.hexes[f.at].terrain !== "rift") {
     const c = canFoundStation(S, f.id);
@@ -966,6 +973,7 @@ function campaignHTML() {
 function showNextMission() {
   if (S && S.galEvent && !S.winner) { showGalEvent(); return true; }
   if (S && !S.winner && currentEnvoy(S)) { showEnvoy(); return true; }
+  { const o = S && !S.winner && S.offers.find((x) => x.to === player(S).id && !x.shown); if (o) { showOffer(o); return true; } }
   const D = S && S.directives; if (!D || !D.reports.length) return false;
   const r = D.reports[0];
   if (r.result === "story") {
@@ -1224,7 +1232,8 @@ function bindChrome() {
     else if (d.deq !== undefined) dequeue(S, sel.id, +d.deq);
     else if (d.rush !== undefined) { const r = rush(S, sel.id); if (r.error) toast(r.error, true); }
     else if (d.move !== undefined) { moveMode = !moveMode; if (moveMode) toast("Click where to send this fleet. Esc cancels."); }
-    else if (d.stop !== undefined) setDestination(S, sel.id, S.fleets[sel.id].at);
+    else if (d.stop !== undefined) { S.fleets[sel.id].explore = false; setDestination(S, sel.id, S.fleets[sel.id].at); }
+    else if (d.explore !== undefined) { const r = setExplore(S, sel.id, d.explore === "on"); if (r.error) toast(r.error, true); else if (d.explore === "on") toast(r.none ? "Nothing left in reach to explore." : "Exploring on its own: it charts the nearest unknown space, surveys anomalies, and comes home to refuel."); }
     else if (d.coalition !== undefined) { const hex = ($("co-target") || {}).value; const r = callCoalition(S, me.id, hex, d.coalition === "pay"); if (r.error) toast(r.error, true); else toast(`The coalition is called: ${r.members} power${r.members === 1 ? "" : "s"} send ${r.ships} ships${r.cost ? `, for ${r.cost} credits` : ""}.`); }
     else if (d.beacon !== undefined) { const r = buildBeacon(S, me.id, sel.id); if (r.error) toast(r.error, true); else toast("The Rift beacon is lit: the sector is open."); }
     else if (d.repair !== undefined) { const r = sendForRepairs(S, sel.id, d.repair === "1"); if (r.error) toast(r.error, true); else { toast(`${r.ships} damaged ship${r.ships === 1 ? "" : "s"} ${r.withdrawing ? "withdraw, then head" : "head"} for repairs at ${r.to}${d.repair === "1" ? ", and will rejoin the fleet" : ""}.`); if (r.split) sel = { kind: "fleet", id: r.fleet }; } }
@@ -1237,7 +1246,7 @@ function bindChrome() {
       else { sel = { kind: "fleet", id: r.fleet }; moveMode = true; toast(`${r.ships} ship${r.ships === 1 ? "" : "s"} detached. Click where to send them: a world, or an enemy fleet.`); }
     }
     else if (d.burn !== undefined) { const f = S.fleets[sel.id], r = setBurn(S, f.id, !f.burn); if (r.error) toast(r.error, true); else toast(f.burn ? "Burning hard: faster, at a cost in fuel." : "Cruising: back to normal speed."); }
-    else if (d.sentry !== undefined) { const f = S.fleets[sel.id]; f.sentry = !f.sentry; if (f.sentry) nextIdle(); }
+    else if (d.sentry !== undefined) { const f = S.fleets[sel.id]; f.sentry = !f.sentry; if (f.sentry) { f.explore = false; nextIdle(); } }
     else if (d.settle !== undefined) { const since = mark(), at = S.fleets[sel.id].at, nm = S.systems[S.sysAt[at]].name, r = settle(S, sel.id, { depot: d.settle === "depot" }); if (!r.error) reportSince(`${nm}`, since); if (r.error) toast(r.error, true); else { toast(`${S.systems[S.sysAt[at]].name} is yours.`); if (!S.fleets[sel.id]) sel = { kind: "system", id: S.sysAt[at] }; } }
     else if (d.invade !== undefined) {
       const since = mark(), o = invasionOdds(S, sel.id), nm = S.systems[S.sysAt[S.fleets[sel.id].at]].name, r = invade(S, sel.id);
@@ -1289,8 +1298,7 @@ function bindChrome() {
           else if (!r.accepted) report.lines.push(`${F.name} refuse${what === "peace" ? ": the war goes on" : ""}. ${F.relations[me.id].score < 0 ? "They don't trust you yet." : "Ask again later."}`); }
       }
     } else if (d.offer) {
-      const [i, ans] = d.offer.split(":"); const o = S.offers[+i];
-      if (o) { const since = mark(), F = faction(S, o.from); if (ans === "yes") propose(S, o.from, o.to, o.what); S.offers.splice(+i, 1); const own = F.name.endsWith("s") ? `${F.name}'` : `${F.name}'s`; reportSince(`${own} offer`, since); report = report || { title: `${own} offer`, lines: [] }; if (ans !== "yes") report.lines.push(`You decline ${own} offer of ${o.what === "peace" ? "peace: the war goes on" : "a trade treaty"}.`); }
+      const [i, ans] = d.offer.split(":"); answerOffer(+i, ans); return;
     } else return;
     checkDirectives(S); save(); renderAll(); if (report) showReport(); else showNextMission();
   });
@@ -1320,7 +1328,7 @@ function bindChrome() {
 }
 function idleThings() {
   const me = player(S);
-  return [...fleetsOf(S, me.id).filter((f) => !f.path.length && !f.sentry && !miningNow(S, f)).map((f) => ({ kind: "fleet", id: f.id, at: f.at })),
+  return [...fleetsOf(S, me.id).filter((f) => !f.path.length && !f.sentry && !f.explore && !miningNow(S, f)).map((f) => ({ kind: "fleet", id: f.id, at: f.at })),
     ...coloniesOf(S, me.id).filter((x) => x.colony.kind === "colony" && !x.colony.queue.length).map((x) => ({ kind: "system", id: x.id, at: x.at }))];
 }
 let nextIdx = 0;
@@ -1436,6 +1444,30 @@ function showGalEvent() {
 /** A people's hex token (with its painted portrait, when one's been uploaded), or nothing for those without one
  * (pirates, traders, the Wardens). */
 const tokenOf = (fid, color, size) => (FACTIONS.some((f) => f.id === fid) ? `<span class="envoy-tok">${peopleArt(fid, color, size)}</span>` : "");
+/** What an offer asks, in words. */
+const offerText = (o) => (o.what === "peace" ? "offers peace." : o.what === "patrol" ? "proposes a pirate patrol pact: your warships guard each other's worlds from raiders, and you share pirate bounties." : "proposes a trade treaty: +3 credits a turn each.");
+/** An offer from another power, as a pop-up: accept, decline, or leave it for later on the Diplomacy tab. */
+function showOffer(o) {
+  o.shown = true; save();
+  const F = faction(S, o.from), P = PERSONALITIES[F.id] || {}, head = { peace: "An offer of peace", patrol: "A patrol pact", trade: "A trade treaty" }[o.what] || "An offer";
+  modal(`<p class="small muted envoy-kicker"><span class="dot" style="background:${F.color}"></span>${esc(head)} · from ${esc(F.name)}</p>
+    <div class="envoy-head">${tokenOf(F.id, F.color, 88)}<div><h1>${esc(P.leader ? P.leader[0].toUpperCase() + P.leader.slice(1) : F.name)}</h1><p class="small muted" style="margin-top:-6px">${esc(F.name)}</p></div></div>
+    <blockquote class="envoy">${esc(F.name)} ${esc(offerText(o))}</blockquote>
+    <div class="ev-opts"><button class="ev-opt" data-offerpop="yes"><b>Accept</b></button><button class="ev-opt" data-offerpop="no"><b>Decline</b></button><button class="ev-opt" data-offerpop="later"><b>Decide later</b><small>It waits on the Diplomacy tab.</small></button></div>`);
+  document.querySelectorAll("[data-offerpop]").forEach((b) => b.onclick = () => {
+    const ans = b.dataset.offerpop; closeModal();
+    if (ans === "later") { renderAll(); showNextMission(); return; }
+    answerOffer(S.offers.indexOf(o), ans);
+  });
+}
+/** Accept or decline offer i (the Diplomacy tab's buttons and the pop-up's): then what came of it. */
+function answerOffer(i, ans) {
+  const o = S.offers[i]; if (!o) return;
+  const since = mark(), F = faction(S, o.from); if (ans === "yes") propose(S, o.from, o.to, o.what); S.offers.splice(i, 1);
+  const own = F.name.endsWith("s") ? `${F.name}'` : `${F.name}'s`; reportSince(`${own} offer`, since); report = report || { title: `${own} offer`, lines: [] };
+  if (ans !== "yes") report.lines.push(`You decline ${own} offer of ${o.what === "peace" ? "peace: the war goes on" : o.what === "patrol" ? "a patrol pact" : "a trade treaty"}.`);
+  checkDirectives(S); save(); renderAll(); if (report) showReport(); else showNextMission();
+}
 function showEnvoy() {
   const m = currentEnvoy(S); if (!m) return;
   const head = { ransom: "A ransom", tribute: "A demand for tribute", trader: "A merchant's offer", hello: "First contact", demand: "A demand", warn: "A warning", alliance: "An offer of alliance", joint: "A call to war", gift: "A gift", war: "A declaration of war", callToArms: "A call to arms" }[m.kind];
@@ -1658,6 +1690,8 @@ function showHelp(back) {
       <li><b>Each turn</b>, give orders, then press <b>End turn</b> (or Enter). Everyone moves at once.</li>
       <li><b>Worlds</b> grow population, which makes <b>industry</b> (to build), <b>science</b> (to research) and <b>credits</b> (to pay upkeep). Pick what each world builds in its queue; rush the first item with credits. A world finishes one item a turn: industry left over goes into the next, which finishes the turn after.</li>
       <li><b>Signature technologies.</b> Each people has one technology only it can research (the Research tab lists all eight). Researching yours unlocks its hub building, which gives 2 science. Capture a world with a rival's hub and you learn their technology; lose yours and they learn it.</li>
+      <li><b>Scouts can explore on their own:</b> on a scout's panel, press <b>Explore on its own</b>. Each time it arrives it picks the nearest space you haven't charted (or an anomaly you know of, to survey it), steers clear of enemy warships, and comes home to refuel when its tank runs low. It stops when there's nothing left in reach, or when you give it an order yourself.</li>
+      <li><b>Offers</b> from other powers (peace, trade, patrol pacts) pop up at the end of the turn: accept, decline, or decide later on the Diplomacy tab.</li>
       <li><b>Space travel.</b> Each ship has a speed: the moves it gets each turn (a scout 4, frigates and cruisers 3, colony ships and dreadnoughts 2; Fold drives add 1). A fleet moves at its slowest ship's speed. Right-click where it should go; the route and the turns it takes show on the map.
         <ul>
           <li><b>The galaxy</b> is made of star clusters with open voids between them. Inside a cluster, corridors are short; long corridors cross the voids. A void is beyond anyone's supply: hold one with a deep-space station (an outpost ship and Orbital shipyards).</li>

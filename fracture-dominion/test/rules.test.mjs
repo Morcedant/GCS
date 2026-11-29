@@ -1796,3 +1796,22 @@ test("mining ships: the nearest fields they can work are suggested; new ones ski
   assert.ok(fleetsAt(s, cap.at).some((g) => g.ships.some((x) => x.type === "miner") && !g.path.length), "a new mining ship waits where it was built");
   assert.ok(s.log.some((l) => /A mining ship is ready/.test(l.text) && /nearest field/.test(l.text)), "and the log says where to send it");
 });
+
+test("scouts explore on their own: they chart new space turn after turn, survey anomalies, and come home to refuel", async () => {
+  const { setExplore } = await import("../src/game.js");
+  const s = newGame({ seed: 11, size: "medium", player: "concord", rivals: 1, wilds: "none" }), me = s.factions[0];
+  const sc = fleetsOf(s, me.id).find((f) => f.ships.every((x) => x.type === "scout"));
+  const fr = fleetsOf(s, me.id).find((f) => f.ships.some((x) => x.type === "frigate"));
+  assert.ok(setExplore(s, fr.id, true).error, "only scouts");
+  const known0 = Object.keys(me.explored).length;
+  assert.ok(setExplore(s, sc.id, true).ok && sc.path.length, "it sets out at once");
+  for (let i = 0; i < 12; i++) endTurn(s);
+  assert.ok(Object.keys(me.explored).length > known0 + 30, "it charted a good deal on its own");
+  assert.ok(s.fleets[sc.id].explore, "and is still at it");
+  // Low on fuel out of supply: home first.
+  const f = s.fleets[sc.id]; f.fuel = 1;
+  if (!inSupply(s, f)) { endTurn(s); assert.equal(f.exploreGoal, "refuel", "heads home to refuel"); }
+  // An anomaly it knows of, close by: it goes to survey it.
+  const an = Object.values(s.systems).find((x) => !x.colony && distance(x.at, f.at) <= 6 && distance(x.at, f.at) >= 2);
+  if (an) { an.anomaly = "a test anomaly"; me.explored[an.at] = 1; f.fuel = 10; f.path = []; f.exploreGoal = null; endTurn(s); assert.ok(f.exploreGoal === "anomaly" || !an.anomaly, "it goes to survey the anomaly"); }
+});

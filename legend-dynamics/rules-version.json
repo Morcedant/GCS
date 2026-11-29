@@ -6,6 +6,15 @@
     {
       "date": "2026-11-29",
       "kind": "site",
+      "title": "Dominion: scouts that explore on their own, and offers that pop up",
+      "items": [
+        "Scouts have an Explore on its own order: each time one arrives it picks the nearest uncharted space (or a known anomaly, to survey it), keeps clear of enemy warships, and comes home to refuel when its tank runs low. Its panel says where it's heading; any order of yours ends it. Exploring scouts don't count as idle.",
+        "Every offer from another power (peace, a trade treaty, a patrol pact) now pops up at the end of the turn, with their people's token: accept, decline, or decide later on the Diplomacy tab."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "kind": "site",
       "title": "Dominion: rival powers' messages show their people",
       "items": [
         "Every message from a rival power (first contact, demands, warnings, offers of alliance, declarations of war and the rest) now shows that people's hex token beside their leader's name, with the painted portrait from the music server where one has been uploaded. Your answer's reply shows it too.",

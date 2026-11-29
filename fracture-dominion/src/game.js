@@ -466,6 +466,53 @@ export function seesFleet(s, F, f) {
   if (s.factions.some((x) => x.id === f.owner) && s.factions.includes(F) && allied(s, F.id, f.owner)) return true;
   return !!(F.detect || {})[f.at];
 }
+// ---- scouts exploring on their own ----
+/** A fleet that can explore on its own: scouts only. */
+export const canExplore = (f) => f.ships.length > 0 && f.ships.every((x) => x.type === "scout");
+/** Turn the standing order on or off: on, it sets out at once for the nearest thing worth a look. */
+export function setExplore(s, fleetId, on) {
+  const f = s.fleets[fleetId]; if (!f) return { error: "No such fleet." };
+  if (on && !canExplore(f)) return { error: "Only scouts explore on their own." };
+  f.explore = !!on; f.sentry = false;
+  if (!on) { if (f.auto === "explore") { f.path = []; f.dest = null; f.auto = null; } return { ok: true }; }
+  const t = exploreNext(s, f); return t ? { ok: true, to: t } : { ok: true, none: true };
+}
+/** Where an exploring scout goes next: home to refuel when its tank runs low out of supply; else the nearest anomaly
+ * you know of that no scout of yours is on its way to (within 10 hexes); else the nearest hex you haven't charted that
+ * another explorer isn't already heading for, away from enemy warships in sight. Sets its course; returns the hex. */
+function exploreNext(s, f) {
+  const F = faction(s, f.owner); if (!F) return null;
+  if (fuelMax(s, f) !== Infinity && !inSupply(s, f) && fuelOf(s, f) <= 2) {
+    const home = supplySources(s, f.owner).sort((a, b) => distance(a.at, f.at) - distance(b.at, f.at))[0];
+    if (home && setDestination(s, f.id, home.at, { auto: "explore" }).ok) { f.exploreGoal = "refuel"; return home.at; }
+  }
+  if (f.exploreGoal === "refuel" && fuelOf(s, f) < fuelMax(s, f)) return f.dest;   // still refuelling
+  const others = new Set(fleetsOf(s, f.owner).filter((g) => g !== f && g.explore && g.dest).map((g) => g.dest));
+  const danger = new Set(Object.values(s.fleets).filter((o) => o.owner !== f.owner && armed(o) && atWar(s, f.owner, o.owner) && seesFleet(s, F, o)).flatMap((o) => within(o.at, 1)));
+  const anomaly = Object.values(s.systems).filter((x) => x.anomaly && F.explored[x.at] && !others.has(x.at) && !danger.has(x.at) && distance(x.at, f.at) <= 10)
+    .sort((a, b) => distance(a.at, f.at) - distance(b.at, f.at))[0];
+  if (anomaly && anomaly.at !== f.at && setDestination(s, f.id, anomaly.at, { auto: "explore" }).ok) { f.exploreGoal = "anomaly"; return anomaly.at; }
+  const cross = canCrossSealed(s, f.owner), seen = { [f.at]: 1 }, q = [f.at];
+  while (q.length) {
+    const k = q.shift();
+    if (!F.explored[k] && !others.has(k) && !danger.has(k)) { if (setDestination(s, f.id, k, { auto: "explore" }).ok) { f.exploreGoal = "chart"; return k; } }
+    for (const n of neighbors(k)) if (s.hexes[n] && !seen[n] && s.hexes[n].terrain !== "rift" && (!s.hexes[n].sealed || cross)) { seen[n] = 1; q.push(n); }
+  }
+  return null;
+}
+/** Once a turn, before the fleets move: exploring scouts that have arrived (or whose target was charted on the way)
+ * choose their next goal; one with nothing left in reach stops and says so. */
+function exploreTurn(s) {
+  for (const f of Object.values(s.fleets)) {
+    if (!f.explore) continue;
+    if (!canExplore(f)) { f.explore = false; continue; }
+    const F = faction(s, f.owner);
+    const done = !f.path.length || (f.exploreGoal === "chart" && F.explored[f.dest]) || (f.exploreGoal === "anomaly" && !(s.sysAt[f.dest] && s.systems[s.sysAt[f.dest]].anomaly))
+      || (f.exploreGoal === "refuel" && inSupply(s, f) && fuelOf(s, f) >= fuelMax(s, f)) || (fuelMax(s, f) !== Infinity && !inSupply(s, f) && fuelOf(s, f) <= 2 && f.exploreGoal !== "refuel");
+    if (!done) continue;
+    if (!exploreNext(s, f)) { f.explore = false; f.path = []; f.dest = null; if (!F.ai) log(s, f.owner, `Your scout at ${nearestName(s, f.at)} has charted everything it can reach: it waits there for orders.`, "explore"); }
+  }
+}
 // ---- home territory ----
 let terrCache = null;
 /** Who each hex belongs to: within 2 of a colony (1 of an outpost; the Kel's old colonies 3), the nearest world's
@@ -1580,6 +1627,7 @@ export function endTurn(s, aiTurn) {
   for (const F of s.factions) if (F.ai && F.alive && aiTurn) aiTurn(s, F);
   // The standing order: idle fleets with out-of-date ships go to the nearest drydock (not ones told to hold).
   for (const F of s.factions) if (!F.ai && F.alive && F.autoRefit) for (const f of fleetsOf(s, F.id)) if (!f.path.length && !f.sentry && needsRefit(s, f)) sendToDrydock(s, f.id);
+  exploreTurn(s);
   moveFleets(s);
   joinMustered(s);
   battles(s);
