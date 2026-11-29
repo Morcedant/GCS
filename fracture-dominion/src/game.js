@@ -362,6 +362,13 @@ export function keepRuling(s) {
   log(s, player(s).id, "The game goes on: open rule, with no end but the one you choose.", "victory");
   return { ok: true };
 }
+/** Take back a retirement (a misplaced tap in the Menu): the game goes on as it was. */
+export function unretire(s) {
+  if (s.winReason !== "retired") return { error: "This game didn't end by retiring." };
+  s.winner = null; s.winReason = null;
+  log(s, player(s).id, `${player(s).name} takes up the crown again.`, "victory");
+  return { ok: true };
+}
 export function retire(s) {
   if (s.winner) return { error: "The game is already over." };
   s.winner = player(s).id; s.winReason = "retired";

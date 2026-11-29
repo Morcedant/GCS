@@ -251,7 +251,7 @@ kbd { font: 600 11px var(--body); background: var(--panel-2); border: 1px solid 
 <script>
 (() => {
 "use strict";
-const BUILD = "2026-11-29 13:51 UTC";
+const BUILD = "2026-11-29 13:55 UTC";
 // ---- hex.js ----
 // Hex grid helpers (axial coordinates, pointy-top) and a seeded random generator.
 // Every hex is "q,r"; the map is a hexagon of a given radius around 0,0.
@@ -1695,6 +1695,13 @@ function keepRuling(s) {
   s.winner = null; s.winReason = null; s.mode = "open";
   if (engineWin) { const at = coloniesOf(s, player(s).id).find((x) => x.colony.buildings.engine); if (at) s.engine = { sys: at.id, owner: player(s).id, built: s.turn, gate: s.turn }; }
   log(s, player(s).id, "The game goes on: open rule, with no end but the one you choose.", "victory");
+  return { ok: true };
+}
+/** Take back a retirement (a misplaced tap in the Menu): the game goes on as it was. */
+function unretire(s) {
+  if (s.winReason !== "retired") return { error: "This game didn't end by retiring." };
+  s.winner = null; s.winReason = null;
+  log(s, player(s).id, `${player(s).name} takes up the crown again.`, "victory");
   return { ok: true };
 }
 function retire(s) {
@@ -6321,8 +6328,9 @@ function renderBar() {
     usesReserve(me.id) ? `<span title="Fuel reserve: made by your colonies and (most) by fuel depots and stations, which also raise how much you can store. Fleets moving in supply, refuelling, filling tankers and burning hard draw on it; short of it, your fleets move slower and can't refuel."><b>Fuel<\/b> <span class="${fuelStock(S, me.id) < 10 ? "neg" : ""}">${fmt(fuelStock(S, me.id))}<\/span><small>/${fuelCap(S, me.id)}<\/small> <i>${signed(fuelIncome(S, me.id))}<\/i><\/span>` : "",
   ].join("");
   $("bar-turn").textContent = turnText();
+  if ($("end-turn") && $("end-turn").textContent !== "Thinking…") $("end-turn").textContent = S.winner ? "Game over: see the result" : "End turn";
   const idle = idleThings().length; $("next").textContent = idle ? `Next (${idle})` : "Next"; $("next").title = "Idle fleets, and worlds with nothing to build (N)";
-  $("end-turn").disabled = !!S.winner;
+  if ($("end-turn").textContent !== "Thinking…") $("end-turn").disabled = false;   // (over: it shows the result)
 }
 function renderTabs() {
   const offers = S ? S.offers.filter((o) => o.to === player(S).id).length : 0;
@@ -7135,7 +7143,8 @@ function nextIdle() {
   const it = list[nextIdx++ % list.length]; select({ kind: it.kind, id: it.id }); centerOn(it.at); draw();
 }
 function doEndTurn() {
-  if (!S || S.winner) return;
+  if (!S) return;
+  if (S.winner) { showEnd(); return; }   // the game's over: show the result (and the way back, if you retired)
   const me = player(S);
   // Nothing chosen: with technologies left, you choose; with only advances left, the cheapest goes on by itself (and
   // with nothing left at all, the turn simply ends).
@@ -7591,7 +7600,11 @@ function showMenu() {
     <button class="btn danger" id="m-new">New game<\/button><\/div>
     <p class="small muted">Your game saves itself in this browser after every action. Version: ${esc(VERSION)}<\/p>${galaxyBox()}`);
   if ($("m-wilds")) $("m-wilds").onchange = () => { const v = $("m-wilds").value; setWildsLevel(S, v); save(); $("m-wilds-text").textContent = WILD_LEVELS[v].text; renderAll(); toast(`Pirates and creatures: ${WILD_LEVELS[v].name}.`); };
-  if ($("m-retire")) $("m-retire").onclick = () => { retire(S); save(); closeModal(); renderAll(); showEnd(); };
+  if ($("m-retire")) $("m-retire").onclick = () => {
+    modal(`<h1>End the game here?<\/h1><p>Retiring ends this game now, on your own terms: no more turns. (You can take it back from the result screen.)<\/p><div class="btn-row"><button class="btn" id="rt-yes">Retire: end the game<\/button><button class="btn primary" id="rt-no">Keep playing<\/button><\/div>`);
+    $("rt-yes").onclick = () => { retire(S); save(); closeModal(); renderAll(); showEnd(); };
+    $("rt-no").onclick = closeModal;
+  };
   bindGalaxyBox();
   $("m-resume").onclick = closeModal;
   bindMusicMenu();
@@ -7625,9 +7638,11 @@ function showEnd() {
     <table class="tbl"><tr><th>Faction<\/th><th>Worlds<\/th><th>Score<\/th><\/tr>${S.factions.map((F) => `<tr><td><span class="dot" style="background:${F.color}"><\/span>${esc(F.name)}${F.alive ? "" : " †"}<\/td><td>${coloniesOf(S, F.id).length}<\/td><td>${score(S, F.id)}<\/td><\/tr>`).join("")}<\/table>
     ${pastVictories().length ? `<p class="gold">🏆 Earlier in this game you ${esc(pastVictories().join(", and "))}, and played on.<\/p>` : ""}
     ${won && S.winReason !== "retired" ? `<p class="small">Keep ruling and the game goes on in open rule, with no end but the one you choose. The directives and campaigns go on too.<\/p>` : ""}
-    <div class="btn-row">${won && S.winReason !== "retired" ? `<button class="btn primary" id="end-keep">Keep ruling<\/button>` : ""}<button class="btn ${won && S.winReason !== "retired" ? "" : "primary"}" id="end-new">New game<\/button><button class="btn" id="end-look">Look at the map<\/button><\/div>${galaxyBox()}`);
+    ${S.winReason === "retired" ? `<p class="small">Retired by mistake? Go back to the game and it carries on as it was.<\/p>` : ""}
+    <div class="btn-row">${S.winReason === "retired" ? `<button class="btn primary" id="end-back">Back to the game<\/button>` : ""}${won && S.winReason !== "retired" ? `<button class="btn primary" id="end-keep">Keep ruling<\/button>` : ""}<button class="btn ${won || S.winReason === "retired" ? "" : "primary"}" id="end-new">New game<\/button><button class="btn" id="end-look">Look at the map<\/button><\/div>${galaxyBox()}`);
   bindGalaxyBox();
   if ($("end-keep")) $("end-keep").onclick = () => { keepRuling(S); save(); closeModal(); renderAll(); };
+  if ($("end-back")) $("end-back").onclick = () => { unretire(S); save(); closeModal(); renderAll(); toast("Back to the game: it goes on from where you left it."); };
   $("end-new").onclick = () => showNewGame(false);
   $("end-look").onclick = closeModal;
 }

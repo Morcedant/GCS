@@ -1815,3 +1815,12 @@ test("scouts explore on their own: they chart new space turn after turn, survey 
   const an = Object.values(s.systems).find((x) => !x.colony && distance(x.at, f.at) <= 6 && distance(x.at, f.at) >= 2);
   if (an) { an.anomaly = "a test anomaly"; me.explored[an.at] = 1; f.fuel = 10; f.path = []; f.exploreGoal = null; endTurn(s); assert.ok(f.exploreGoal === "anomaly" || !an.anomaly, "it goes to survey the anomaly"); }
 });
+
+test("retiring can be taken back: the game goes on as it was", async () => {
+  const { retire, unretire } = await import("../src/game.js");
+  const s = newGame({ seed: 3, size: "small", player: "concord", rivals: 1, mode: "open" });
+  assert.ok(retire(s).ok); assert.equal(s.winReason, "retired");
+  assert.ok(unretire(s).ok); assert.equal(s.winner, null);
+  const t = s.turn; endTurn(s); assert.equal(s.turn, t + 1, "turns go on");
+  assert.ok(unretire(s).error, "only a retirement can be taken back");
+});

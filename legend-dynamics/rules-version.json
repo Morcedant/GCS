@@ -6,6 +6,16 @@
     {
       "date": "2026-11-29",
       "kind": "site",
+      "title": "Dominion: no more ending a game by accident",
+      "items": [
+        "Retire (Menu, in an open game) now asks you to confirm before it ends the game.",
+        "A retired game's result screen has Back to the game: it takes the retirement back and the game goes on as it was. A game retired by accident can be rescued this way.",
+        "In a finished game, the End turn button says \"Game over: see the result\" and shows the result screen, instead of silently doing nothing."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "kind": "site",
       "title": "Dominion: no more being stuck on research at the end of the tree",
       "items": [
         "Once every technology is done, End turn no longer stops you to choose research: if advances are left, it carries on with the cheapest one (and says which); with nothing left at all, the turn just ends.",

@@ -3,7 +3,7 @@ import { key, parse, toPixel, fromPixel, distance, within } from "./hex.js";
 import { HOME, ADMIRAL_POWERS, SITES, MINING, COUNTER, ROLES, DETECT, countersOf, counteredBy, SECTORS, COLLAPSE, INFLUENCE, SUPPLY, YARDS, FACTIONS, WORLDS, BUILDINGS, SHIPS, TECHS, RULES, PROTOTYPES, FOCUS, STANCES, SHIP_SHAPES, shipShape, shipLabel, FLEET_STYLES, PERSONALITIES, ADMIRAL_TRAITS, ADMIRAL_STEPS, TRADE, SIEGE, BATTERY, MARKET, FUEL, OUTPOST_BUY, ADVANCES, SCIENCE, WILDS, ENGINE, RELICS, WILD_LEVELS, AI_OPTIONS, AI_PRESETS, DEPOT_RAID, TRADERS, OUTPOST_TRADE, CRISIS } from "./data.js";
 import { canExplore, setExplore, minableFields, miningNow, engineCharge, wardensStand, territoryOf, territoryAt, powerOf, powerOn, powerWait, useAdmiralPower, siteSystems, sitesFor, seesFleet, cloaked, miningYields, miningIncome, fieldAt, newGame, endTurn, difficultyLabel, sendAllTo, undoSendAll, gunsMax, gunsUp, missingFit, canFoundStation, foundStation, refitPlace, needsDrydock, needsRefit, sendToDrydock, sendAllToDrydock, outpostSales, outpostOptions, buildAtOutpost, canRaidDepot, raidDepot, relicsOf, relicOwner, relicHeld, useRelic, shardTargets, engineHeld, engineActive, gateTargets, engineGate, advanceItem, advLevel, pacts, anomalyValue, availableAdvances, faction, player, coloniesOf, fleetsOf, fleetsAt, shipStats, fleetSpeed, armed, atWar, canSettle, maxPop, yields, totals,
   buildOptions, enqueue, dequeue, rush, rushCost, availableTechs, setResearch, setDestination, findPath, splitFleet, settle, invade, invasionOdds, barrage, barrageTargets, setMuster, musterFor, MUSTER_KINDS, fuelMax, fuelOf, turnStops, damagedShips, repairPlace, sendForRepairs, giftRegard, giveGift, amendsCost, makeAmends, acceptHint, proposeSweetened, exactTribute, denounce, joinWarPrice, askJoinWar, engaged, setWithdraw, detachShips, canCrossSealed, beaconSites, buildBeacon, usesReserve, fuelStock, fuelCap, fuelIncome, burnCost, setBurn, buildDepot, inSupplyAt, cargoOf, tankerPoints, tradeLinks, tradeIncome, tradeExotics, marketPrice, sellPrice, garrisonFactor, besieged,
-  declareWar, propose, score, militaryPower, has, mergeFleets, DISCOVERY, focusOf, focusUsed, setFocus, inSupply, supplyRange, setStance, keepRuling, retire, proto, admTitle, admRank, admiralsOf, admiralCap, assignAdmiral, relieveAdmiral, allied } from "./game.js";
+  declareWar, propose, score, militaryPower, has, mergeFleets, DISCOVERY, focusOf, focusUsed, setFocus, inSupply, supplyRange, setStance, keepRuling, retire, unretire, proto, admTitle, admRank, admiralsOf, admiralCap, assignAdmiral, relieveAdmiral, allied } from "./game.js";
 import { aiTurn } from "./ai.js";
 import { eventsTurn, currentEvent, chooseEvent } from "./events.js";
 import { riftZones, sendScoutToRift, crisisTurn, crisisState, coalitionTargets, coalitionAnswers, callCoalition, wardenThreats, wardenIntel, shareIntel } from "./crisis.js";
@@ -530,8 +530,9 @@ function renderBar() {
     usesReserve(me.id) ? `<span title="Fuel reserve: made by your colonies and (most) by fuel depots and stations, which also raise how much you can store. Fleets moving in supply, refuelling, filling tankers and burning hard draw on it; short of it, your fleets move slower and can't refuel."><b>Fuel</b> <span class="${fuelStock(S, me.id) < 10 ? "neg" : ""}">${fmt(fuelStock(S, me.id))}</span><small>/${fuelCap(S, me.id)}</small> <i>${signed(fuelIncome(S, me.id))}</i></span>` : "",
   ].join("");
   $("bar-turn").textContent = turnText();
+  if ($("end-turn") && $("end-turn").textContent !== "Thinking…") $("end-turn").textContent = S.winner ? "Game over: see the result" : "End turn";
   const idle = idleThings().length; $("next").textContent = idle ? `Next (${idle})` : "Next"; $("next").title = "Idle fleets, and worlds with nothing to build (N)";
-  $("end-turn").disabled = !!S.winner;
+  if ($("end-turn").textContent !== "Thinking…") $("end-turn").disabled = false;   // (over: it shows the result)
 }
 function renderTabs() {
   const offers = S ? S.offers.filter((o) => o.to === player(S).id).length : 0;
@@ -1344,7 +1345,8 @@ function nextIdle() {
   const it = list[nextIdx++ % list.length]; select({ kind: it.kind, id: it.id }); centerOn(it.at); draw();
 }
 function doEndTurn() {
-  if (!S || S.winner) return;
+  if (!S) return;
+  if (S.winner) { showEnd(); return; }   // the game's over: show the result (and the way back, if you retired)
   const me = player(S);
   // Nothing chosen: with technologies left, you choose; with only advances left, the cheapest goes on by itself (and
   // with nothing left at all, the turn simply ends).
@@ -1800,7 +1802,11 @@ function showMenu() {
     <button class="btn danger" id="m-new">New game</button></div>
     <p class="small muted">Your game saves itself in this browser after every action. Version: ${esc(VERSION)}</p>${galaxyBox()}`);
   if ($("m-wilds")) $("m-wilds").onchange = () => { const v = $("m-wilds").value; setWildsLevel(S, v); save(); $("m-wilds-text").textContent = WILD_LEVELS[v].text; renderAll(); toast(`Pirates and creatures: ${WILD_LEVELS[v].name}.`); };
-  if ($("m-retire")) $("m-retire").onclick = () => { retire(S); save(); closeModal(); renderAll(); showEnd(); };
+  if ($("m-retire")) $("m-retire").onclick = () => {
+    modal(`<h1>End the game here?</h1><p>Retiring ends this game now, on your own terms: no more turns. (You can take it back from the result screen.)</p><div class="btn-row"><button class="btn" id="rt-yes">Retire: end the game</button><button class="btn primary" id="rt-no">Keep playing</button></div>`);
+    $("rt-yes").onclick = () => { retire(S); save(); closeModal(); renderAll(); showEnd(); };
+    $("rt-no").onclick = closeModal;
+  };
   bindGalaxyBox();
   $("m-resume").onclick = closeModal;
   bindMusicMenu();
@@ -1834,9 +1840,11 @@ function showEnd() {
     <table class="tbl"><tr><th>Faction</th><th>Worlds</th><th>Score</th></tr>${S.factions.map((F) => `<tr><td><span class="dot" style="background:${F.color}"></span>${esc(F.name)}${F.alive ? "" : " †"}</td><td>${coloniesOf(S, F.id).length}</td><td>${score(S, F.id)}</td></tr>`).join("")}</table>
     ${pastVictories().length ? `<p class="gold">🏆 Earlier in this game you ${esc(pastVictories().join(", and "))}, and played on.</p>` : ""}
     ${won && S.winReason !== "retired" ? `<p class="small">Keep ruling and the game goes on in open rule, with no end but the one you choose. The directives and campaigns go on too.</p>` : ""}
-    <div class="btn-row">${won && S.winReason !== "retired" ? `<button class="btn primary" id="end-keep">Keep ruling</button>` : ""}<button class="btn ${won && S.winReason !== "retired" ? "" : "primary"}" id="end-new">New game</button><button class="btn" id="end-look">Look at the map</button></div>${galaxyBox()}`);
+    ${S.winReason === "retired" ? `<p class="small">Retired by mistake? Go back to the game and it carries on as it was.</p>` : ""}
+    <div class="btn-row">${S.winReason === "retired" ? `<button class="btn primary" id="end-back">Back to the game</button>` : ""}${won && S.winReason !== "retired" ? `<button class="btn primary" id="end-keep">Keep ruling</button>` : ""}<button class="btn ${won || S.winReason === "retired" ? "" : "primary"}" id="end-new">New game</button><button class="btn" id="end-look">Look at the map</button></div>${galaxyBox()}`);
   bindGalaxyBox();
   if ($("end-keep")) $("end-keep").onclick = () => { keepRuling(S); save(); closeModal(); renderAll(); };
+  if ($("end-back")) $("end-back").onclick = () => { unretire(S); save(); closeModal(); renderAll(); toast("Back to the game: it goes on from where you left it."); };
   $("end-new").onclick = () => showNewGame(false);
   $("end-look").onclick = closeModal;
 }
