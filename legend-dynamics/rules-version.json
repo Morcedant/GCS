@@ -6,6 +6,15 @@
     {
       "date": "2026-11-29",
       "kind": "site",
+      "title": "Dominion: faster turns on big maps",
+      "items": [
+        "Route-finding is several times faster (it no longer re-sorts its whole list at every step), which speeds up every turn, most on vast maps late in the game.",
+        "A mining ship's list of fields to work is about ten times quicker to work out: one sweep of the map instead of a route to every field."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "kind": "site",
       "title": "Dominion: no more ending a game by accident",
       "items": [
         "Retire (Menu, in an open game) now asks you to confirm before it ends the game.",

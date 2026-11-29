@@ -250,7 +250,7 @@ kbd { font: 600 11px var(--body); background: var(--panel-2); border: 1px solid 
 <script>
 (() => {
 "use strict";
-const BUILD = "2026-11-29 13:55 UTC";
+const BUILD = "2026-11-29 14:31 UTC";
 // ---- hex.js ----
 // Hex grid helpers (axial coordinates, pointy-top) and a seeded random generator.
 // Every hex is "q,r"; the map is a hexagon of a given radius around 0,0.
@@ -1956,13 +1956,13 @@ function miningYields(s, fid) {
 function minableFields(s, fid, from, f = null) {
   const F = faction(s, fid); if (!F || !s.fields) return [];
   const mine = fleetsOf(s, fid).filter((g) => g !== f && g.ships.some((x) => SHIPS[x.type].mine));
-  const out = [];
+  const out = [], sweep = routeCosts(s, fid, from, null, true);   // one sweep from here to everywhere
   for (const [hex, fd] of Object.entries(s.fields)) {
     if (!F.explored[hex] || fd.left <= 0) continue;
     const taken = mine.filter((g) => g.at === hex || g.dest === hex).reduce((t, g) => t + g.ships.filter((x) => SHIPS[x.type].mine).length, 0);
     if (taken >= MINING.perField) continue;
     if (Object.values(s.fleets).some((o) => o.owner !== fid && armed(o) && atWar(s, fid, o.owner) && distance(o.at, hex) <= 1 && seesFleet(s, F, o))) continue;
-    const path = hex === from ? [] : findPath(s, fid, from, hex, true); if (!path) continue;
+    const path = hex === from ? [] : pathFrom(sweep.dist, sweep.prev, from, hex); if (!path) continue;
     const turns = path.length ? turnStops(s, f || { owner: fid, ships: [{ type: "miner" }] }, path, SHIPS.miner.speed).length : 0;
     const K = MINING.kinds[fd.kind], station = coloniesOf(s, fid).some((x) => x.deep && x.colony.buildings.station && distance(x.at, hex) <= MINING.stationRange);
     out.push({ hex, kind: fd.kind, name: K.name, near: nearestName(s, hex), left: Math.round(fd.left), res: K.res, per: round1(K.per * (station ? 1 + MINING.stationBonus : 1)), turns, station });
@@ -2131,31 +2131,40 @@ function buildBeacon(s, fid, sysId) {
   s.log[s.log.length - 1].sector = true;
   return { ok: true };
 }
-/** avoid: a standing order's route (muster, refit, repairs) steers round enemy warships at war that this power can see. */
-function findPath(s, fid, from, to, avoid = false) {
-  if (!s.hexes[to] || s.hexes[to].terrain === "rift") return null;
-  if (s.hexes[to].sealed && !canCrossSealed(s, fid)) return null;
-  const dist = { [from]: 0 }, prev = {}, open = [[0, from]], cc = corridorCost(s, fid), cross = canCrossSealed(s, fid);
+/** A small binary min-heap of [cost, hex] pairs, for the route finder (it used to sort the whole list every step). */
+function heap() {
+  const a = [];
+  return { get size() { return a.length; },
+    push(x) { a.push(x); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } },
+    pop() { const top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; } };
+}
+/** Every hex's cheapest cost from `from` (and the step before it), for this power: { dist, prev }. to: stop there. */
+function routeCosts(s, fid, from, to = null, avoid = false) {
+  const dist = { [from]: 0 }, prev = {}, open = heap(), cc = corridorCost(s, fid), cross = canCrossSealed(s, fid);
   const F = avoid && faction(s, fid), danger = {};
   if (F) for (const o of Object.values(s.fleets)) if (o.owner !== fid && armed(o) && atWar(s, fid, o.owner) && seesFleet(s, F, o)) danger[o.at] = 1;
-  const hostileAt = (k) => !!danger[k];
-  while (open.length) {
-    open.sort((a, b) => a[0] - b[0]);
-    const [d, k] = open.shift();
+  open.push([0, from]);
+  while (open.size) {
+    const [d, k] = open.pop();
     if (k === to) break;
     if (d > dist[k]) continue;
     const steps = neighbors(k).filter((n) => s.hexes[n] && s.hexes[n].terrain !== "rift" && (!s.hexes[n].sealed || cross)).map((n) => [n, s.hexes[n].terrain === "nebula" ? 2 : 1]);
     const sid = s.sysAt[k];
     if (sid) for (const o of s.adj[sid]) steps.push([s.systems[o].at, cc]);
     for (const [n, c] of steps) {
-      const nd = d + c + (avoid && n !== to && hostileAt(n) ? 40 : 0);
+      const nd = d + c + (avoid && n !== to && danger[n] ? 40 : 0);
       if (dist[n] === undefined || nd < dist[n] - 1e-9) { dist[n] = nd; prev[n] = k; open.push([nd, n]); }
     }
   }
-  if (dist[to] === undefined) return null;
-  const path = []; let k = to;
-  while (k !== from) { const p = prev[k]; path.unshift({ hex: k, cost: round1(dist[k] - dist[p]) }); k = p; }
-  return path;
+  return { dist, prev };
+}
+const pathFrom = (dist, prev, from, to) => { if (dist[to] === undefined) return null; const path = []; let k = to; while (k !== from) { const p = prev[k]; path.unshift({ hex: k, cost: round1(dist[k] - dist[p]) }); k = p; } return path; };
+/** avoid: a standing order's route (muster, refit, repairs) steers round enemy warships at war that this power can see. */
+function findPath(s, fid, from, to, avoid = false) {
+  if (!s.hexes[to] || s.hexes[to].terrain === "rift") return null;
+  if (s.hexes[to].sealed && !canCrossSealed(s, fid)) return null;
+  const { dist, prev } = routeCosts(s, fid, from, to, avoid);
+  return pathFrom(dist, prev, from, to);
 }
 // ---- muster points: standing orders for where newly built ships go ----
 const MUSTER_KINDS = { warship: "Warships", transport: "Troop transports", tanker: "Fuel tankers", settler: "Colony and outpost ships", scout: "Scouts" };
