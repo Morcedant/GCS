@@ -6,6 +6,14 @@
     {
       "date": "2026-11-29",
       "kind": "site",
+      "title": "Dominion: the game version in the Menu",
+      "items": [
+        "The Menu shows the game's version (when it was built), so you can tell at a glance whether a device has the latest update."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "kind": "site",
       "title": "Dominion: fixed End turn freezing when a new sector opens on a big map",
       "items": [
         "When a new sector opened on a galaxy that had already used up its system names (a vast map that had grown once before), the turn froze on \"Thinking…\": the namer kept looking for an unused name that didn't exist. New systems now get longer names, and numbered ones at the last, so it always finishes."

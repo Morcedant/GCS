@@ -1817,7 +1817,7 @@ function showMenu() {
     ${S && !S.winner ? `<label class="small" style="display:block;margin:4px 0">Pirates and creatures <select id="m-wilds">${Object.entries(WILD_LEVELS).map(([k, v]) => `<option value="${k}" ${k === wildsLevel(S) ? "selected" : ""}>${v.name}</option>`).join("")}</select></label><p class="small muted" id="m-wilds-text" style="margin-top:-2px">${esc(WILD_LEVELS[wildsLevel(S)].text)}</p>` : ""}
     ${S && S.mode === "open" && !S.winner ? `<button class="btn" id="m-retire">Retire: end the game here</button>` : ""}
     <button class="btn danger" id="m-new">New game</button></div>
-    <p class="small muted">Your game saves itself in this browser after every action. Version: ${esc(VERSION)}</p>${galaxyBox()}`);
+    <p class="small muted">Your game saves itself in this browser after every action. Version: ${esc(VERSION)}</p>${galaxyBox()}<p class="small muted" style="margin-top:10px">Game version: ${esc(VERSION)}</p>`);
   if ($("m-wilds")) $("m-wilds").onchange = () => { const v = $("m-wilds").value; setWildsLevel(S, v); save(); $("m-wilds-text").textContent = WILD_LEVELS[v].text; renderAll(); toast(`Pirates and creatures: ${WILD_LEVELS[v].name}.`); };
   if ($("m-retire")) $("m-retire").onclick = () => {
     modal(`<h1>End the game here?</h1><p>Retiring ends this game now, on your own terms: no more turns. (You can take it back from the result screen.)</p><div class="btn-row"><button class="btn" id="rt-yes">Retire: end the game</button><button class="btn primary" id="rt-no">Keep playing</button></div>`);
