@@ -562,6 +562,28 @@ export function miningYields(s, fid) {
   }
   return out;
 }
+/** Fields this power could send a mining ship to from `from`: charted, not mined out, room for another of its ships
+ * (counting those already on the way), no enemy warships in sight on or beside it. Nearest by travel first (a richer
+ * kind breaks a tie): [{ hex, kind, name, near, left, per, turns, station }]. */
+export function minableFields(s, fid, from, f = null) {
+  const F = faction(s, fid); if (!F || !s.fields) return [];
+  const mine = fleetsOf(s, fid).filter((g) => g !== f && g.ships.some((x) => SHIPS[x.type].mine));
+  const out = [];
+  for (const [hex, fd] of Object.entries(s.fields)) {
+    if (!F.explored[hex] || fd.left <= 0) continue;
+    const taken = mine.filter((g) => g.at === hex || g.dest === hex).reduce((t, g) => t + g.ships.filter((x) => SHIPS[x.type].mine).length, 0);
+    if (taken >= MINING.perField) continue;
+    if (Object.values(s.fleets).some((o) => o.owner !== fid && armed(o) && atWar(s, fid, o.owner) && distance(o.at, hex) <= 1 && seesFleet(s, F, o))) continue;
+    const path = hex === from ? [] : findPath(s, fid, from, hex, true); if (!path) continue;
+    const turns = path.length ? turnStops(s, f || { owner: fid, ships: [{ type: "miner" }] }, path, SHIPS.miner.speed).length : 0;
+    const K = MINING.kinds[fd.kind], station = coloniesOf(s, fid).some((x) => x.deep && x.colony.buildings.station && distance(x.at, hex) <= MINING.stationRange);
+    out.push({ hex, kind: fd.kind, name: K.name, near: nearestName(s, hex), left: Math.round(fd.left), res: K.res, per: round1(K.per * (station ? 1 + MINING.stationBonus : 1)), turns, station });
+  }
+  const worth = { credits: 1, fuel: 0.7, exotics: 1.5 };
+  return out.sort((a, b) => a.turns - b.turns || worth[b.res] * b.per - worth[a.res] * a.per);
+}
+/** A mining ship at work: parked on a field that isn't mined out. */
+export const miningNow = (s, f) => !f.path.length && f.ships.some((x) => SHIPS[x.type].mine) && !!(s.fields && s.fields[f.at] && s.fields[f.at].left > 0);
 export const miningIncome = (s, fid) => { const t = { credits: 0, fuel: 0, exotics: 0 }; for (const y of miningYields(s, fid)) t[y.res] = round1(t[y.res] + y.amt); return t; };
 /** After the economy (which counted the credits and fuel): exotics (a whole one at a time), and the fields run down. */
 function miningTurn(s) {
@@ -571,7 +593,8 @@ function miningTurn(s) {
     if (y.res === "exotics") { F.exoCarry = round1((F.exoCarry || 0) + y.amt); const w = Math.floor(F.exoCarry + 1e-9); if (w) { F.exotics += w; F.exoCarry = round1(F.exoCarry - w); } }
     F.stats.mined = round1((F.stats.mined || 0) + y.amt);
     fd.left = round1(fd.left - y.amt);
-    if (fd.left <= 0) { delete s.fields[y.hex]; log(s, F.id, `The ${MINING.kinds[fd.kind].name.toLowerCase()} near ${nearestName(s, y.hex)} is mined out. Send its mining ships on to another field.`, "build"); }
+    if (fd.left <= 0) { delete s.fields[y.hex]; const nx = !F.ai && minableFields(s, F.id, y.hex)[0];
+      log(s, F.id, `The ${MINING.kinds[fd.kind].name.toLowerCase()} near ${nearestName(s, y.hex)} is mined out.${nx ? ` The nearest field for its mining ships: the ${nx.name.toLowerCase()} near ${nx.near}, ${nx.turns} turn${nx.turns === 1 ? "" : "s"} away (select them to send them).` : " Send its mining ships on to another field."}`, "build"); }
   }
 }
 
@@ -1650,7 +1673,7 @@ function economy(s, F) {
         F.exotics -= q.exotics || 0;
         c.queue.shift(); finished = true;
         if (q.kind === "ship") {
-          const warship = SHIPS[q.id].skill > 0, dest = musterFor(s, F.id, q.id);
+          const warship = SHIPS[q.id].skill > 0, dest = SHIPS[q.id].mine ? null : musterFor(s, F.id, q.id);   // a mining ship goes to a field, not the muster point
           if (dest && dest !== sys) {   // a standing order: it leaves for the muster point as soon as it's built
             const nf = spawnFleet(s, F.id, sys.at, [q.id]), r = setDestination(s, nf.id, dest.at, { auto: "muster" });
             if (r.error) log(s, F.id, `${q.name} built at ${sys.name} can't find a way to the muster point at ${dest.name}: it waits here.`, "build");
@@ -1658,6 +1681,8 @@ function economy(s, F) {
           } else {
             const here = (warship && fleetsAt(s, sys.at).find((f) => f.owner === F.id && !f.path.length && f.ships.every((x) => SHIPS[x.type].skill > 0))) || spawnFleet(s, F.id, sys.at, []);
             here.ships.push(newShip(s, F.id, q.id));
+            if (SHIPS[q.id].mine && !F.ai) { const nx = minableFields(s, F.id, sys.at, here)[0];
+              log(s, F.id, nx ? `A mining ship is ready at ${sys.name}. The nearest field it can work: the ${nx.name.toLowerCase()} near ${nx.near}, ${nx.turns} turn${nx.turns === 1 ? "" : "s"} away (+${nx.per} ${nx.res} a turn). Select it to send it there.` : `A mining ship is ready at ${sys.name}, but you've charted no field it can work yet: scout the open space between the systems.`, "build"); }
           }
           F.stats.built++;
         } else {

@@ -4,6 +4,17 @@
   "rulesUpdated": "2026-11-13",
   "changes": [
     {
+      "date": "2026-11-29",
+      "kind": "site",
+      "title": "Dominion: mining ships find their own fields",
+      "items": [
+        "A mining ship that isn't mining lists the nearest fields it can work on its panel, nearest first: what it would mine, how many turns away, and what's left. Tap one to send it there.",
+        "Only fields you've charted, with room for another of your ships, and no enemy warships in sight on or beside them, are suggested; routes go round enemy fleets.",
+        "A new mining ship waits where it was built instead of going to your muster point, and the log says which field is nearest. When a field runs dry, the log names the next one.",
+        "Mining ships at work no longer count as idle for Next."
+      ]
+    },
+    {
       "date": "2026-11-28",
       "kind": "site",
       "title": "Dominion: a compact build queue, and signals that name their rift",

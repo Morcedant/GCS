@@ -74,6 +74,7 @@ details.fold[open] > summary { color: var(--ink); }
 .opt { display: flex; justify-content: space-between; gap: 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; cursor: pointer; text-align: left; }
 .opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; } .opt small { display: block; color: var(--muted); font-size: 11px; text-align: left; }
 .opts [data-stance] { flex-direction: column; justify-content: flex-start; text-align: left; }
+.opts [data-minego] { flex-direction: column; justify-content: flex-start; text-align: left; grid-column: 1 / -1; padding: 6px 9px; }
 .focus-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0; } .focus-row > span:first-child { min-width: 70px; }
 .pips { display: inline-flex; gap: 3px; } .pips i { width: 11px; height: 11px; border-radius: 2px; border: 1.5px solid var(--muted); display: inline-block; } .pips i.on { background: var(--accent); border-color: var(--accent); }
 .opt:hover { border-color: var(--accent); } .opt span { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -248,7 +249,7 @@ kbd { font: 600 11px var(--body); background: var(--panel-2); border: 1px solid 
 <script>
 (() => {
 "use strict";
-const BUILD = "2026-11-28 00:06 UTC";
+const BUILD = "2026-11-29 13:34 UTC";
 // ---- hex.js ----
 // Hex grid helpers (axial coordinates, pointy-top) and a seeded random generator.
 // Every hex is "q,r"; the map is a hexagon of a given radius around 0,0.
@@ -1894,6 +1895,28 @@ function miningYields(s, fid) {
   }
   return out;
 }
+/** Fields this power could send a mining ship to from `from`: charted, not mined out, room for another of its ships
+ * (counting those already on the way), no enemy warships in sight on or beside it. Nearest by travel first (a richer
+ * kind breaks a tie): [{ hex, kind, name, near, left, per, turns, station }]. */
+function minableFields(s, fid, from, f = null) {
+  const F = faction(s, fid); if (!F || !s.fields) return [];
+  const mine = fleetsOf(s, fid).filter((g) => g !== f && g.ships.some((x) => SHIPS[x.type].mine));
+  const out = [];
+  for (const [hex, fd] of Object.entries(s.fields)) {
+    if (!F.explored[hex] || fd.left <= 0) continue;
+    const taken = mine.filter((g) => g.at === hex || g.dest === hex).reduce((t, g) => t + g.ships.filter((x) => SHIPS[x.type].mine).length, 0);
+    if (taken >= MINING.perField) continue;
+    if (Object.values(s.fleets).some((o) => o.owner !== fid && armed(o) && atWar(s, fid, o.owner) && distance(o.at, hex) <= 1 && seesFleet(s, F, o))) continue;
+    const path = hex === from ? [] : findPath(s, fid, from, hex, true); if (!path) continue;
+    const turns = path.length ? turnStops(s, f || { owner: fid, ships: [{ type: "miner" }] }, path, SHIPS.miner.speed).length : 0;
+    const K = MINING.kinds[fd.kind], station = coloniesOf(s, fid).some((x) => x.deep && x.colony.buildings.station && distance(x.at, hex) <= MINING.stationRange);
+    out.push({ hex, kind: fd.kind, name: K.name, near: nearestName(s, hex), left: Math.round(fd.left), res: K.res, per: round1(K.per * (station ? 1 + MINING.stationBonus : 1)), turns, station });
+  }
+  const worth = { credits: 1, fuel: 0.7, exotics: 1.5 };
+  return out.sort((a, b) => a.turns - b.turns || worth[b.res] * b.per - worth[a.res] * a.per);
+}
+/** A mining ship at work: parked on a field that isn't mined out. */
+const miningNow = (s, f) => !f.path.length && f.ships.some((x) => SHIPS[x.type].mine) && !!(s.fields && s.fields[f.at] && s.fields[f.at].left > 0);
 const miningIncome = (s, fid) => { const t = { credits: 0, fuel: 0, exotics: 0 }; for (const y of miningYields(s, fid)) t[y.res] = round1(t[y.res] + y.amt); return t; };
 /** After the economy (which counted the credits and fuel): exotics (a whole one at a time), and the fields run down. */
 function miningTurn(s) {
@@ -1903,7 +1926,8 @@ function miningTurn(s) {
     if (y.res === "exotics") { F.exoCarry = round1((F.exoCarry || 0) + y.amt); const w = Math.floor(F.exoCarry + 1e-9); if (w) { F.exotics += w; F.exoCarry = round1(F.exoCarry - w); } }
     F.stats.mined = round1((F.stats.mined || 0) + y.amt);
     fd.left = round1(fd.left - y.amt);
-    if (fd.left <= 0) { delete s.fields[y.hex]; log(s, F.id, `The ${MINING.kinds[fd.kind].name.toLowerCase()} near ${nearestName(s, y.hex)} is mined out. Send its mining ships on to another field.`, "build"); }
+    if (fd.left <= 0) { delete s.fields[y.hex]; const nx = !F.ai && minableFields(s, F.id, y.hex)[0];
+      log(s, F.id, `The ${MINING.kinds[fd.kind].name.toLowerCase()} near ${nearestName(s, y.hex)} is mined out.${nx ? ` The nearest field for its mining ships: the ${nx.name.toLowerCase()} near ${nx.near}, ${nx.turns} turn${nx.turns === 1 ? "" : "s"} away (select them to send them).` : " Send its mining ships on to another field."}`, "build"); }
   }
 }
 
@@ -2982,7 +3006,7 @@ function economy(s, F) {
         F.exotics -= q.exotics || 0;
         c.queue.shift(); finished = true;
         if (q.kind === "ship") {
-          const warship = SHIPS[q.id].skill > 0, dest = musterFor(s, F.id, q.id);
+          const warship = SHIPS[q.id].skill > 0, dest = SHIPS[q.id].mine ? null : musterFor(s, F.id, q.id);   // a mining ship goes to a field, not the muster point
           if (dest && dest !== sys) {   // a standing order: it leaves for the muster point as soon as it's built
             const nf = spawnFleet(s, F.id, sys.at, [q.id]), r = setDestination(s, nf.id, dest.at, { auto: "muster" });
             if (r.error) log(s, F.id, `${q.name} built at ${sys.name} can't find a way to the muster point at ${dest.name}: it waits here.`, "build");
@@ -2990,6 +3014,8 @@ function economy(s, F) {
           } else {
             const here = (warship && fleetsAt(s, sys.at).find((f) => f.owner === F.id && !f.path.length && f.ships.every((x) => SHIPS[x.type].skill > 0))) || spawnFleet(s, F.id, sys.at, []);
             here.ships.push(newShip(s, F.id, q.id));
+            if (SHIPS[q.id].mine && !F.ai) { const nx = minableFields(s, F.id, sys.at, here)[0];
+              log(s, F.id, nx ? `A mining ship is ready at ${sys.name}. The nearest field it can work: the ${nx.name.toLowerCase()} near ${nx.near}, ${nx.turns} turn${nx.turns === 1 ? "" : "s"} away (+${nx.per} ${nx.res} a turn). Select it to send it there.` : `A mining ship is ready at ${sys.name}, but you've charted no field it can work yet: scout the open space between the systems.`, "build"); }
           }
           F.stats.built++;
         } else {
@@ -6388,6 +6414,12 @@ function fleetHTML() {
     const fd = fieldAt(S, f.at), y = miningYields(S, me.id).find((x) => x.hex === f.at);
     h += fd ? (y ? `<p class="small good"><b>Mining<\/b> the ${esc(MINING.kinds[fd.kind].name.toLowerCase())}: +${y.amt} ${MINING.kinds[fd.kind].res} a turn, ${Math.round(fd.left)} left.${y.idle ? ` (${y.idle} ship${y.idle === 1 ? "" : "s"} idle: at most ${MINING.perField} mine a field.)` : ""}<\/p>` : `<p class="small bad">At the ${esc(MINING.kinds[fd.kind].name.toLowerCase())}, but not mining: ${f.path.length ? "it's moving on" : "enemy warships are here"}.<\/p>`)
       : `<p class="small muted">Mining ships mine at asteroid fields, gas clouds and crystal drifts in open space (on the map between the systems). Send them to one and leave them there.<\/p>`;
+    // Not at work: the nearest fields it could work, a tap away.
+    if (!miningNow(S, f) && !(f.path.length && f.dest && fieldAt(S, f.dest))) {
+      const sug = minableFields(S, me.id, f.at, f).slice(0, 3);
+      h += sug.length ? `<h3>Fields to mine<\/h3><div class="opts">${sug.map((x, i) => `<button class="opt${i ? "" : " on"}" data-minego="${x.hex}"><b>${esc(x.name)}<\/b><small>near ${esc(x.near)} · ${x.turns ? `${x.turns} turn${x.turns === 1 ? "" : "s"}` : "here"} · +${x.per} ${x.res} a turn · ${x.left} left${x.station ? " · your station's bonus" : ""}<\/small><\/button>`).join("")}<\/div>`
+        : `<p class="small muted">No field you've charted has room for it (or they're all mined out, or guarded): scout the open space between the systems for more.<\/p>`;
+    } else if (f.path.length && f.dest && fieldAt(S, f.dest)) { const fd = fieldAt(S, f.dest); h += `<p class="small">On its way to the ${esc(MINING.kinds[fd.kind].name.toLowerCase())} near ${esc(nearestSys(f.dest))}: ${turnStops(S, f).length} turn${turnStops(S, f).length === 1 ? "" : "s"}.<\/p>`; }
   }
   if (mine && fuelMax(S, f) !== Infinity) { const fu = fuelOf(S, f), mx = fuelMax(S, f), here = inSupplyAt(S, f.owner, f.at);
     h += `<div class="kv"><span>Fuel<\/span><b class="${fu ? "" : "bad"}">${fu} / ${mx}<\/b>${bar(fu, mx, fu > 1 ? "#7bc47f" : "#e0a050")}<\/div><p class="small ${fu ? "muted" : "bad"}" style="margin-top:-4px">${here ? (f.dry === S.turn ? `<b class="bad">In supply, but your fuel reserve is short:<\/b> it refuels and moves at full speed only when the reserve can pay.` : "In supply: it refuels from your fuel reserve.") : fu ? `Beyond supply: each turn it moves burns one. ${fu} turn${fu === 1 ? "" : "s"} of travel left.` : "Out of fuel: it crawls a hex a turn. Bring it back within reach of a colony or a fuel depot."} Colonies and outposts with a fuel depot refuel it.<\/p>`; }
@@ -6921,6 +6953,7 @@ function bindChrome() {
     if (d.focus) { const r = setFocus(S, me.id, d.focus, +d.n); if (r.error) toast(r.error, true); save(); renderAll(); return; }
     if (d.assign) { const r = assignAdmiral(S, sel.id, d.assign); if (r.error) toast(r.error, true); save(); renderAll(); return; }
     if (d.relieve !== undefined) { relieveAdmiral(S, sel.id); save(); renderAll(); return; }
+    if (d.minego) { const r = setDestination(S, sel.id, d.minego); if (r.error) toast(r.error, true); else { const fd = fieldAt(S, d.minego); toast(`Off to the ${MINING.kinds[fd.kind].name.toLowerCase()}${r.turns ? `: ${r.turns} turn${r.turns === 1 ? "" : "s"}` : ""}. It starts mining when it gets there.`); } save(); renderAll(); return; }
     if (d.riftscout !== undefined) { const z = riftZones(S).find((x) => x.id === +d.riftscout); if (z) scoutTheRifts([z]); return; }
     if (d.power !== undefined) { const r = useAdmiralPower(S, sel.id); if (r.error) toast(r.error, true); else toast(`${ADMIRAL_POWERS[r.id].name}: ${ADMIRAL_POWERS[r.id].text}`); save(); renderAll(); return; }
     if (d.stance) { setStance(S, sel.id, d.stance); toast(`${STANCES[d.stance].name}: ${STANCES[d.stance].text}`); save(); renderAll(); return; }
@@ -7028,7 +7061,7 @@ function bindChrome() {
 }
 function idleThings() {
   const me = player(S);
-  return [...fleetsOf(S, me.id).filter((f) => !f.path.length && !f.sentry).map((f) => ({ kind: "fleet", id: f.id, at: f.at })),
+  return [...fleetsOf(S, me.id).filter((f) => !f.path.length && !f.sentry && !miningNow(S, f)).map((f) => ({ kind: "fleet", id: f.id, at: f.at })),
     ...coloniesOf(S, me.id).filter((x) => x.colony.kind === "colony" && !x.colony.queue.length).map((x) => ({ kind: "system", id: x.id, at: x.at }))];
 }
 let nextIdx = 0;
@@ -7380,7 +7413,7 @@ function showHelp(back) {
       <li><b>Battles<\/b> happen when fleets of factions at war share a hex. Each armed ship rolls 3d6 under its skill to hit (3–4 always hits, 17–18 always misses), three exchanges a turn. Worlds with guns fire back: they fire first in each exchange and finish off the most damaged ship. Knocking a world's guns out counts toward winning the battle, and they can't be repaired while you hold the orbit.<\/li>
       <li><b>Ship counters:<\/b> every warship is built to beat one kind of ship, and aims for it first with +${COUNTER.bonus} to hit. <b>Frigates<\/b> beat scouts, torpedo boats and stealth corvettes; <b>cruisers<\/b> beat frigates; <b>dreadnoughts<\/b> beat cruisers and orbital guns; <b>torpedo boats<\/b> (Heavy hulls) beat dreadnoughts and the biggest hulls, with double damage; <b>stealth corvettes<\/b> prey on unarmed ships. A mixed fleet covers its weaknesses. Hover a ship in a build queue to see what it beats and what beats it.<\/li>
       <li><b>Cloaking:<\/b> with Phase cloaks you can build <b>stealth corvettes<\/b>. A fleet of nothing but corvettes is invisible to other powers except within their detection range: ${DETECT.world} hex from their worlds (more with stations, Deep sensors or Resonance arrays), ${DETECT.scout} from their scouts, and only the same hex for other ships. It slips past enemy fleets without stopping, and gets +${DETECT.ambush} to hit on its first shot. <b>Warden probes are cloaked too:<\/b> keep scouts out to see them coming. Your own cloaked fleets show faded on the map.<\/li>
-      <li><b>Space mining:<\/b> asteroid fields (credits), gas clouds (fuel) and crystal drifts (exotics) lie in open space between the systems. Build a <b>mining ship<\/b> and park it on one: it mines every turn it isn't moving and no enemy warships are there (up to ${MINING.perField} of your ships a field; half as much again with a deep-space station of yours within ${MINING.stationRange} hexes). Fields run dry. Click one for what's left. Pirates hunt mining ships, so guard them.<\/li>
+      <li><b>Space mining:<\/b> asteroid fields (credits), gas clouds (fuel) and crystal drifts (exotics) lie in open space between the systems. Build a <b>mining ship<\/b> and park it on one: it mines every turn it isn't moving and no enemy warships are there (up to ${MINING.perField} of your ships a field; half as much again with a deep-space station of yours within ${MINING.stationRange} hexes). Fields run dry. Click one for what's left. A mining ship that isn't at work lists the nearest fields it can work on its panel: tap one to send it. New mining ships wait where they're built (not at your muster point), and the log names the nearest field. Pirates hunt mining ships, so guard them.<\/li>
       <li><b>Home territory<\/b> (the tinted hexes round your worlds): a fleet that starts its turn there moves ${HOME.speed} farther, and ships there mend ${HOME.mend} hull a turn. Fighting in an enemy's territory, out of your own supply, costs −${HOME.deep} to hit: bring a tanker, or build a depot. The Kel's colonies reach a hex farther once they're ${HOME.kelAge} turns old.<\/li>
       <li><b>Admirals' powers:<\/b> each admiral has one, used from the fleet's panel, then ready again some turns later: <b>Emergency jump<\/b> (2 farther this turn, even out of a battle), <b>Overcharge the guns<\/b> (+2 to hit this turn), <b>Damage-control drill<\/b> (every ship mends 2 at once) or <b>Run silent<\/b> (cloaked this turn).<\/li>
       <li><b>Key sites<\/b> (a gold dashed ring on the map): an <b>Ancient shipyard<\/b> (ships 10% cheaper), a <b>Listening post<\/b> (see everything within 5 hexes, cloaked ships too) or an <b>Old waystation<\/b> (a fuel depot and 3 fuel a turn). Whoever holds the system has it, and so do their allies. The Empire tab lists the ones you know.<\/li>

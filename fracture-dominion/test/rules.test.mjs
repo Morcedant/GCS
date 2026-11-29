@@ -1776,3 +1776,23 @@ test("rifts: the Watchers' signals name the rift they come from, and a scout can
   for (const f of Object.values(s.fleets)) if (f.owner === me.id) delete s.fleets[f.id];
   assert.ok(sendScoutToRift(s, me.id, z.id).error, "no scouts: it says so");
 });
+
+test("mining ships: the nearest fields they can work are suggested; new ones skip the muster point; at work, they're not idle", async () => {
+  const { minableFields, miningNow, setMuster } = await import("../src/game.js");
+  const { MINING } = await import("../src/data.js");
+  const s = newGame({ seed: 7, size: "medium", player: "concord", rivals: 1, wilds: "none" }), me = s.factions[0], cap = s.systems[me.capital];
+  for (const k of Object.keys(s.fields)) me.explored[k] = 1;
+  const f = spawnFleet(s, me.id, cap.at, ["miner"]);
+  const sug = minableFields(s, me.id, cap.at, f); assert.ok(sug.length >= 2);
+  for (let i = 1; i < sug.length; i++) assert.ok(sug[i].turns >= sug[i - 1].turns, "nearest first");
+  // A full field drops out.
+  spawnFleet(s, me.id, sug[0].hex, Array(MINING.perField).fill("miner"));
+  assert.ok(!minableFields(s, me.id, cap.at, f).some((x) => x.hex === sug[0].hex), "no room: not suggested");
+  assert.ok(!miningNow(s, f)); f.at = sug[1].hex; assert.ok(miningNow(s, f), "parked on a field: at work");
+  // Built with a muster point set: it stays, and the log points it at a field.
+  const other = coloniesOf(s, me.id).find((x) => x !== cap) || cap; setMuster(s, me.id, "all", other.id);
+  cap.colony.buildings.shipyard = true; cap.colony.queue = [{ kind: "ship", id: "miner", name: "Mining ship", cost: 1, progress: 0 }]; cap.colony.stock = 10;
+  endTurn(s);
+  assert.ok(fleetsAt(s, cap.at).some((g) => g.ships.some((x) => x.type === "miner") && !g.path.length), "a new mining ship waits where it was built");
+  assert.ok(s.log.some((l) => /A mining ship is ready/.test(l.text) && /nearest field/.test(l.text)), "and the log says where to send it");
+});
