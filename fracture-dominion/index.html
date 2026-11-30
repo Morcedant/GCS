@@ -119,6 +119,9 @@ details.fold[open] > summary { color: var(--ink); }
 #warden-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: calc(100% - 24px);
   background: rgba(60, 8, 8, .92); border: 1px solid #e0574a; color: #ffe3dc; border-radius: 10px; padding: 7px 12px; font-size: 13.5px; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
 #warden-bar[hidden] { display: none; } #warden-bar b { color: #fff; } #warden-bar .btn { padding: 4px 10px; font-size: 12.5px; }
+#warden-bar .wb-x { background: none; border: 0; color: inherit; opacity: .7; font-size: 20px; line-height: 1; padding: 0 4px; cursor: pointer; margin-left: auto; } #warden-bar .wb-x:hover { opacity: 1; }
+#warden-bar.folded { padding: 0; background: transparent; border: 0; box-shadow: none; left: auto; right: 12px; transform: none; }
+#warden-bar .wb-tab { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; border: 1px solid #b9935a; background: rgba(30, 24, 10, .9); color: #f1e2c5; font-size: 12.5px; cursor: pointer; }
 #warden-bar.calm { background: rgba(30, 24, 10, .9); border-color: #b9935a; color: #f1e2c5; }
 #warden-bar .pulse { width: 9px; height: 9px; border-radius: 50%; background: #ff5a44; box-shadow: 0 0 0 0 rgba(255,90,68,.7); animation: wb-pulse 1.6s infinite; flex: none; }
 @keyframes wb-pulse { 70% { box-shadow: 0 0 0 9px rgba(255,90,68,0); } 100% { box-shadow: 0 0 0 0 rgba(255,90,68,0); } }

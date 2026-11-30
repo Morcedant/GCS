@@ -484,12 +484,22 @@ function renderAll() { renderBar(); renderTabs(); renderPanel(); renderSteps(); 
 const intelAny = () => { const me = player(S); return S.factions.some((F) => F.alive && F.id !== me.id && me.met[F.id] && wardenIntel(S, me.id, F.id).length); };
 /** While the Wardens are about: a bar over the map, with what's attacking your worlds and the call to arms at hand. */
 let watcherIdx = -1, riftIdx = -1;
+/** The Warden bar folds away (× on it, or after sending a scout) until something new happens: it comes back when its
+ * "signature" (what it reports) changes. Folded, it's a small tab that opens it again. */
+const barFolded = (sig) => !!(S.ui && S.ui.wbFold === sig);
+const foldBar = (sig) => { S.ui = S.ui || {}; S.ui.wbFold = sig; save(); renderWardenBar(); };
+const unfoldBar = () => { if (S.ui) delete S.ui.wbFold; save(); renderWardenBar(); };
+function foldedTab(el, label) {
+  el.classList.add("folded"); el.hidden = false;
+  el.innerHTML = `<button class="wb-tab" id="wb-open" title="Show the Wardens' news again"><span class="pulse" aria-hidden="true"></span>${label}</button>`;
+  $("wb-open").onclick = unfoldBar;
+}
 /** Send a scout to each rift with an unfound Watcher's signal that none of yours is already searching. */
 function scoutTheRifts(rifts) {
   const me = player(S), busy = new Set(fleetsOf(S, me.id).filter((f) => f.riftSearch !== undefined && f.path.length).map((f) => f.riftSearch));
   const todo = rifts.filter((z) => !busy.has(z.id)); if (!todo.length) { toast("Your scouts are already on their way to every rift with a signal."); return; }
   const sent = [], err = [];
-  for (const z of todo) { const r = sendScoutToRift(S, me.id, z.id); if (r.ok) sent.push(`${z.name} (${turnStops(S, S.fleets[r.fleet]).length} turns)`); else err.push(r.error); }
+  for (const z of todo) { const r = sendScoutToRift(S, me.id, z.id); if (r.ok) { const n = turnStops(S, S.fleets[r.fleet]).length; sent.push(`${z.name} (${n} turn${n === 1 ? "" : "s"})`); } else err.push(r.error); }
   if (sent.length) { toast(`Scout${sent.length > 1 ? "s" : ""} sent to the rift${sent.length > 1 ? "s" : ""} near ${sent.join(", ")}.`); const f = fleetsOf(S, me.id).find((x) => x.riftSearch === todo[0].id); if (f) { select({ kind: "fleet", id: f.id }); centerOn(f.at); } }
   else toast(err[0], true);
   save(); renderAll();
@@ -504,13 +514,17 @@ function renderWardenBar() {
     const lostR = [...new Map((c.watcherList || []).filter((w) => !(me.foundW || {})[w.id] && w.rift).map((w) => [w.rift.id, w.rift])).values()];   // the rifts the others' signals come from
     const scanning = probes.map((f) => f.probe && f.probe.target && S.systems[f.probe.target]).filter((x) => x && x.colony && x.colony.owner === me.id && distance(x.at, probes[0].at) <= 3);
     if (!probes.length && !c.watchers && c.stage === "signs") { el.hidden = true; return; }
+    const sig = `${c.stage}|${c.watchers}|${foundW.length}|${probes.length}|${lostR.map((z) => z.id).join(",")}`;
     el.classList.add("calm");
+    if (barFolded(sig)) { foldedTab(el, c.stage === "stirring" ? "The Wardens are stirring" : "The Signs"); return; }
+    el.classList.remove("folded");
     el.innerHTML = `<span class="pulse" aria-hidden="true"></span><span><b>${c.stage === "stirring" ? "The Wardens are stirring" : "The Signs"}.</b>${probes.length ? ` ${probes.length} Warden probe${probes.length === 1 ? "" : "s"} in sight${scanning.length ? `, scanning <b>${esc(scanning[0].name)}</b>` : ""}: only warships can catch them, and what they see, the Wardens will know.` : ""}${c.watchers ? ` ${c.watchers} Watcher${c.watchers === 1 ? "" : "s"}${foundW.length ? ` (${foundW.length} found)` : ""}.` : ""}${lostR.length ? ` Signal${lostR.length === 1 ? "" : "s"} from the rift${lostR.length === 1 ? "" : "s"} near <b>${lostR.map((z) => esc(z.name)).join(", ")}</b>: send a scout to find ${c.watchers - foundW.length === 1 ? "it" : "them"}.` : ""}${S.crisis.intel ? ` ${S.crisis.intel} probe${S.crisis.intel === 1 ? " has" : "s have"} got home.` : ""}</span>
-      ${probes.length ? `<button class="btn small primary" id="wb-probe">Show the probe</button>` : ""}${intelAny() ? `<button class="btn small" id="wb-intel">Share what you know</button>` : ""}${lostR.length ? `<button class="btn small primary" id="wb-scout">Send a scout</button><button class="btn small" id="wb-rift">Show the rift${lostR.length > 1 ? "s" : ""}</button>` : ""}${foundW.length ? `<button class="btn small${probes.length || lostR.length ? "" : " primary"}" id="wb-watcher">Show the Watcher${foundW.length > 1 ? "s" : ""}</button>` : ""}<button class="btn small" id="wb-more">Details</button>`;
+      ${probes.length ? `<button class="btn small primary" id="wb-probe">Show the probe</button>` : ""}${intelAny() ? `<button class="btn small" id="wb-intel">Share what you know</button>` : ""}${lostR.length ? `<button class="btn small primary" id="wb-scout">Send a scout</button><button class="btn small" id="wb-rift">Show the rift${lostR.length > 1 ? "s" : ""}</button>` : ""}${foundW.length ? `<button class="btn small${probes.length || lostR.length ? "" : " primary"}" id="wb-watcher">Show the Watcher${foundW.length > 1 ? "s" : ""}</button>` : ""}<button class="btn small" id="wb-more">Details</button><button class="wb-x" id="wb-hide" title="Fold this away until there's news" aria-label="Fold away">×</button>`;
     el.hidden = false;
+    $("wb-hide").onclick = () => foldBar(sig);
     // Each click shows the next Watcher.
     if ($("wb-rift")) $("wb-rift").onclick = () => { const i = (riftIdx = (riftIdx + 1) % lostR.length); centerOn(lostR[i].center); draw(); toast(`The rift near ${lostR[i].name}: a Watcher's signal comes from somewhere along it.`); };
-    if ($("wb-scout")) $("wb-scout").onclick = () => scoutTheRifts(lostR);
+    if ($("wb-scout")) $("wb-scout").onclick = () => { scoutTheRifts(lostR); foldBar(sig); };   // done what it asked: fold it away
     if ($("wb-watcher")) $("wb-watcher").onclick = () => { const L = foundW, i = (watcherIdx = (watcherIdx + 1) % L.length); centerOn(L[i].at); draw(); toast(`Watcher${L.length > 1 ? ` ${i + 1} of ${L.length}` : ""}: ${L[i].place}.`); };
     if ($("wb-probe")) $("wb-probe").onclick = () => { centerOn(probes[0].at); draw(); };
     if ($("wb-intel")) $("wb-intel").onclick = showIntelShare;
@@ -521,8 +535,11 @@ function renderWardenBar() {
   const me = player(S), threats = wardenThreats(S, me.id), A = K.coalition && !K.coalition.done && K.coalition.until > S.turn ? K.coalition : null;
   const near = threats.reduce((t, x) => t + x.n, 0), worlds = [...new Set(threats.map((x) => S.systems[x.world].name))];
   el.classList.toggle("calm", c.stage === "dormant" && !threats.length);
+  const sig = `${c.stage}|${worlds.join(",")}|${A ? A.from : ""}|${c.nodes.length}`;
+  if (barFolded(sig)) { foldedTab(el, c.stage === "dormant" ? "The Wardens (dormant)" : "The Wardens"); return; }
+  el.classList.remove("folded");
   el.innerHTML = `<span class="pulse" aria-hidden="true"></span><span>${c.stage === "dormant" ? `<b>The Heart is broken</b>, but ${c.nodes.length} Node${c.nodes.length === 1 ? "" : "s"} stand${c.nodes.length === 1 ? "s" : ""}` : `<b>The Wardens are awake.</b> The Heart: ${Math.round(c.hull)} of ${c.max} hull`}${near ? ` · <b>${near} machine${near === 1 ? "" : "s"} at ${esc(worlds.slice(0, 2).join(", "))}${worlds.length > 2 ? "…" : ""}</b>` : ""}${A ? ` · coalition against ${esc(A.name)} until turn ${A.until}` : ""}</span>
-    ${A ? "" : `<button class="btn small primary" id="wb-call">Call a coalition</button>`}${threats.length ? `<button class="btn small" id="wb-threat">Show the attack</button>` : ""}${c.heart ? `<button class="btn small" id="wb-heart">Show the Heart</button>` : ""}${intelAny() ? `<button class="btn small" id="wb-intel">Share what you know</button>` : ""}<button class="btn small" id="wb-more">Details</button>`;
+    ${A ? "" : `<button class="btn small primary" id="wb-call">Call a coalition</button>`}${threats.length ? `<button class="btn small" id="wb-threat">Show the attack</button>` : ""}${c.heart ? `<button class="btn small" id="wb-heart">Show the Heart</button>` : ""}${intelAny() ? `<button class="btn small" id="wb-intel">Share what you know</button>` : ""}<button class="btn small" id="wb-more">Details</button><button class="wb-x" id="wb-hide" title="Fold this away until there's news" aria-label="Fold away">×</button>`;
   el.hidden = false;
   if ($("wb-call")) $("wb-call").onclick = () => { modal(`<h1>Call a coalition</h1>${coalitionHTML() || `<p>There's nothing in sight to call them against.</p>`}<div class="btn-row"><button class="btn" id="wb-close">Close</button></div>`); $("wb-close").onclick = closeModal;
     for (const b of document.querySelectorAll("#modal-body [data-coalition]")) b.onclick = () => { const hex = ($("co-target") || {}).value, r = callCoalition(S, player(S).id, hex, b.dataset.coalition === "pay"); if (r.error) toast(r.error, true); else { toast(`The coalition is called: ${r.members} power${r.members === 1 ? "" : "s"} send ${r.ships} ships${r.cost ? `, for ${r.cost} credits` : ""}.`); closeModal(); save(); renderAll(); } }; };
@@ -530,6 +547,7 @@ function renderWardenBar() {
   if ($("wb-heart")) $("wb-heart").onclick = () => { centerOn(c.heart); draw(); };
   if ($("wb-intel")) $("wb-intel").onclick = showIntelShare;
   $("wb-more").onclick = () => { tab = "objectives"; renderTabs(); renderPanel(); };
+  $("wb-hide").onclick = () => foldBar(sig);
 }
 function renderBar() {
   const me = player(S), t = totals(S, me.id), R = me.research, tech = researchItem(S, me.id);

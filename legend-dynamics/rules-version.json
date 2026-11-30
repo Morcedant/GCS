@@ -4,6 +4,15 @@
   "rulesUpdated": "2026-11-13",
   "changes": [
     {
+      "date": "2026-11-30",
+      "kind": "site",
+      "title": "Dominion: the Wardens' bar folds away",
+      "items": [
+        "The Signs bar (and the Wardens' bar once they wake) has an × that folds it into a small tab at the top right; tap the tab to open it again. Sending a scout from it folds it by itself.",
+        "It opens again on its own when there's news: a new Watcher, one found, a probe, the Wardens stirring or waking, a new attack."
+      ]
+    },
+    {
       "date": "2026-11-29",
       "kind": "site",
       "title": "Dominion: the game version in the Menu",
