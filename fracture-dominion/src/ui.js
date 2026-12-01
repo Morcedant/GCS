@@ -1584,6 +1584,9 @@ function showNewGame(canContinue, preset) {
     setAi({ ...(AI_PRESETS[preset.difficulty] || AI_PRESETS.normal), ...(preset.ai || {}) }); markCustom();
   }
   if ($("ng-continue")) $("ng-continue").onclick = () => { try { startGame(JSON.parse(store.get())); } catch { toast("That save couldn't be read.", true); } };
+  // The Begin button names the people you'll play, so a stray tap while scrolling the list (on a phone) shows at once.
+  const nameStart = () => { const r = document.querySelector('input[name="fac"]:checked'), F = r && FACTIONS.find((f) => f.id === r.value); if (F) $("ng-start").textContent = `Begin as ${F.name}`; };
+  document.querySelectorAll('input[name="fac"]').forEach((r) => r.addEventListener("change", nameStart)); nameStart();
   $("ng-start").onclick = () => {
     const seedText = $("ng-seed").value.trim();
     const st = newGame({ seed: seedText ? (/^\d+$/.test(seedText) ? +seedText : seedText) : undefined, size: $("ng-size").value, rivals: +$("ng-rivals").value,

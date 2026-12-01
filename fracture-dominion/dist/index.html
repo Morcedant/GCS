@@ -61,6 +61,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 16px; }
 .envoy-head { display: flex; gap: 14px; align-items: center; margin: 4px 0 8px; } .envoy-head h1 { margin: 0 0 4px; }
 .envoy-tok { flex: none; display: inline-flex; } .offer { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: start; } .offer > .envoy-tok { grid-row: span 2; } .offer > p, .offer > .btn-row { grid-column: 2; } .offer > p { margin-top: 4px; }
+.fac:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .chips-h { margin: 6px 0 3px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 4px; }
 .chip { display: flex; align-items: center; gap: 5px; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; cursor: pointer; font-size: 12px; color: var(--ink); text-align: left; }
@@ -252,7 +253,7 @@ kbd { font: 600 11px var(--body); background: var(--panel-2); border: 1px solid 
 <script>
 (() => {
 "use strict";
-const BUILD = "2026-12-01 00:17 UTC";
+const BUILD = "2026-12-01 00:48 UTC";
 // ---- hex.js ----
 // Hex grid helpers (axial coordinates, pointy-top) and a seeded random generator.
 // Every hex is "q,r"; the map is a hexagon of a given radius around 0,0.
@@ -7406,6 +7407,9 @@ function showNewGame(canContinue, preset) {
     setAi({ ...(AI_PRESETS[preset.difficulty] || AI_PRESETS.normal), ...(preset.ai || {}) }); markCustom();
   }
   if ($("ng-continue")) $("ng-continue").onclick = () => { try { startGame(JSON.parse(store.get())); } catch { toast("That save couldn't be read.", true); } };
+  // The Begin button names the people you'll play, so a stray tap while scrolling the list (on a phone) shows at once.
+  const nameStart = () => { const r = document.querySelector('input[name="fac"]:checked'), F = r && FACTIONS.find((f) => f.id === r.value); if (F) $("ng-start").textContent = `Begin as ${F.name}`; };
+  document.querySelectorAll('input[name="fac"]').forEach((r) => r.addEventListener("change", nameStart)); nameStart();
   $("ng-start").onclick = () => {
     const seedText = $("ng-seed").value.trim();
     const st = newGame({ seed: seedText ? (/^\d+$/.test(seedText) ? +seedText : seedText) : undefined, size: $("ng-size").value, rivals: +$("ng-rivals").value,
