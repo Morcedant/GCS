@@ -4,6 +4,15 @@
   "rulesUpdated": "2026-11-13",
   "changes": [
     {
+      "date": "2026-12-01",
+      "kind": "site",
+      "title": "Dominion: a split screen on phones",
+      "items": [
+        "On a phone the game is now a split screen: the map on top, and the panel (tabs, what you've selected, End turn) below it, all on screen at once. What you tap on the map shows up straight away, instead of below the edge of the screen.",
+        "The panel scrolls on its own; the ▼ button by the zoom buttons gives it more room (a smaller map), and ▲ gives the map its room back."
+      ]
+    },
+    {
       "date": "2026-11-30",
       "kind": "site",
       "title": "Dominion: the Wardens' bar folds away",

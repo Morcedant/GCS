@@ -203,19 +203,18 @@ kbd { font: 600 11px var(--body); background: var(--panel-2); border: 1px solid 
 .coach:not([hidden]) ~ .toast { bottom: auto; top: calc(12px + env(safe-area-inset-top, 0px)); }   /* messages above the guide, not on it */
 @media (max-width: 820px) {
   .coach { left: 8px; right: 8px; width: auto; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
-  /* On a phone the page scrolls as a whole: the turn bar, then the map (drag it to pan), then the panel at full
-     length, its tabs pinned to the top and End turn to the bottom of the screen. Swipe on the bar or the panel, not
-     the map, to scroll. */
-  html, body { height: auto; }
-  body { overflow: auto; }
-  #app { position: relative; inset: auto; min-height: 100vh; padding-top: env(safe-area-inset-top, 0px); grid-template-columns: 1fr; grid-template-rows: auto min(56vh, 480px) auto; }
+  /* On a phone: a split screen. The turn bar on top, the map, then the panel (its tabs, what's selected, scrolling on
+     its own, and End turn at the foot), all on screen at once: what you tap on the map shows up below it straight away.
+     The ▼/▲ button by the zoom gives the panel more room, or the map. */
+  #app { grid-template-columns: 1fr; grid-template-rows: auto minmax(150px, 42dvh) minmax(0, 1fr); }
+  #app.panel-big { grid-template-rows: auto minmax(120px, 22dvh) minmax(0, 1fr); }
   .bar { gap: 4px 12px; padding-top: 6px; padding-bottom: 6px; }
-  .side { border-left: 0; border-top: 1px solid var(--line); display: block; }
-  .tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--panel); }
-  #panel { overflow: visible; min-height: 50vh; padding-bottom: 12px; }
-  .side-foot { position: sticky; bottom: 0; z-index: 5; background: var(--panel); padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
+  .side { border-left: 0; border-top: 1px solid var(--line); }
+  #panel { padding-bottom: 12px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  .tabs { padding-top: 4px; } .tabs button { padding: 5px 7px; }
+  .side-foot { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
   .toast { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }   /* above End turn */
-  #to-panel { display: inline-block; }   /* jumps down to the panel below the map */
+  #to-panel { display: inline-block; }   /* the panel bigger, or the map */
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
   .tag-refit { font-size: 11px; color: #e0a050; border: 1px solid currentColor; border-radius: 8px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
@@ -253,7 +252,7 @@ kbd { font: 600 11px var(--body); background: var(--panel-2); border: 1px solid 
 <script>
 (() => {
 "use strict";
-const BUILD = "2026-11-30 22:32 UTC";
+const BUILD = "2026-12-01 00:17 UTC";
 // ---- hex.js ----
 // Hex grid helpers (axial coordinates, pointy-top) and a seeded random generator.
 // Every hex is "q,r"; the map is a hexagon of a given radius around 0,0.
@@ -5985,7 +5984,7 @@ function clickHex(hex) {
   else if (fieldAt(S, hex) && player(S).explored[hex]) select({ kind: "field", hex });
   else { sel = null; renderPanel(); draw(); }
 }
-function select(x) { sel = x; moveMode = false; tab = "selected"; renderTabs(); renderPanel(); draw(); }
+function select(x) { sel = x; moveMode = false; tab = "selected"; renderTabs(); renderPanel(); $("panel").scrollTop = 0; draw(); }
 function orderMove(hex) {
   if (!sel || sel.kind !== "fleet") return;
   const f = S.fleets[sel.id];
@@ -7178,7 +7177,8 @@ function bindChrome() {
   if ($("music-btn")) $("music-btn").addEventListener("click", (e) => { e.stopPropagation(); music.prefs.on = !music.prefs.on; music.gaveUp = false; savePrefs(); music.started = true; musicUpdate(); });
   renderMusicNow();
   $("next").addEventListener("click", nextIdle);
-  $("to-panel").addEventListener("click", () => document.querySelector(".side").scrollIntoView({ behavior: "smooth", block: "start" }));
+  // On a phone: more room for the panel (a smaller map), or back again.
+  $("to-panel").addEventListener("click", () => { const app = $("app"), big = app.classList.toggle("panel-big"); $("to-panel").textContent = big ? "▲" : "▼"; $("to-panel").setAttribute("aria-label", big ? "A bigger map" : "A bigger panel"); setTimeout(() => draw(), 50); });
   document.addEventListener("keydown", (e) => {
     if (!S || e.target.closest("input, textarea, select") || !$("modal").hidden) return;
     if (e.key === "Escape") { moveMode = false; renderPanel(); draw(); }

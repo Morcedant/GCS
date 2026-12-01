@@ -162,7 +162,7 @@ function clickHex(hex) {
   else if (fieldAt(S, hex) && player(S).explored[hex]) select({ kind: "field", hex });
   else { sel = null; renderPanel(); draw(); }
 }
-function select(x) { sel = x; moveMode = false; tab = "selected"; renderTabs(); renderPanel(); draw(); }
+function select(x) { sel = x; moveMode = false; tab = "selected"; renderTabs(); renderPanel(); $("panel").scrollTop = 0; draw(); }
 function orderMove(hex) {
   if (!sel || sel.kind !== "fleet") return;
   const f = S.fleets[sel.id];
@@ -1355,7 +1355,8 @@ function bindChrome() {
   if ($("music-btn")) $("music-btn").addEventListener("click", (e) => { e.stopPropagation(); music.prefs.on = !music.prefs.on; music.gaveUp = false; savePrefs(); music.started = true; musicUpdate(); });
   renderMusicNow();
   $("next").addEventListener("click", nextIdle);
-  $("to-panel").addEventListener("click", () => document.querySelector(".side").scrollIntoView({ behavior: "smooth", block: "start" }));
+  // On a phone: more room for the panel (a smaller map), or back again.
+  $("to-panel").addEventListener("click", () => { const app = $("app"), big = app.classList.toggle("panel-big"); $("to-panel").textContent = big ? "▲" : "▼"; $("to-panel").setAttribute("aria-label", big ? "A bigger map" : "A bigger panel"); setTimeout(() => draw(), 50); });
   document.addEventListener("keydown", (e) => {
     if (!S || e.target.closest("input, textarea, select") || !$("modal").hidden) return;
     if (e.key === "Escape") { moveMode = false; renderPanel(); draw(); }
